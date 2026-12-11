@@ -964,6 +964,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   render();
   if (typeof Sync !== 'undefined') Sync.started();
   if (typeof Chat !== 'undefined') { Chat.init(); setTimeout(Chat.announce, 1200); }
+  if (typeof Tour !== 'undefined') Tour.auto();
   if (typeof checkNotifications === 'function') setTimeout(checkNotifications, 1500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && typeof checkNotifications === 'function') checkNotifications(); });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
