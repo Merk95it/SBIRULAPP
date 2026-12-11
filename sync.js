@@ -292,7 +292,7 @@ function openSyncSheet() {
       sh.querySelector('#sy-create').onclick = async e => {
         e.target.disabled = true; e.target.textContent = 'Creo la casa…';
         try { await Sync.create(); toast('Casa creata', 'excited'); openSyncSheet(); }
-        catch (err) { Sync.leave(); toast('Non riesco a raggiungere il server', 'worried'); openSyncSheet(); }
+        catch (err) { Sync.leave(); toast(/404|function/i.test(err.message) ? 'Il database non è pronto: manca supabase.sql' : 'Non riesco a raggiungere il server', 'worried'); openSyncSheet(); }
       };
       sh.querySelector('#sy-join').onclick = async e => {
         const btn = e.target; btn.disabled = true; btn.textContent = 'Controllo il codice…';
