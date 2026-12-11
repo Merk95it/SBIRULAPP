@@ -246,7 +246,7 @@ function openRecipe(id, ctx = null) {
       <div class="sub">Ingredienti</div>
       <div class="ings">${r.ingredients.map(g => { const st = ingStatus(g); return `<div class="ing"><i class="dot ${st === 'unknown' ? 'unk' : st}"></i><span>${esc(g.name)}</span><b>${esc(scaleQty(g.qty || '', f))}</b></div>`; }).join('')}</div>
       <div class="vmeta" style="margin:6px 4px 0">Pallino grigio: non è in dispensa, controllate voi.</div>
-      ${r.steps ? `<div class="sub">Preparazione</div><ol class="steps">${r.steps.split('\n').filter(Boolean).map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+      ${r.steps ? `<div class="sub">Preparazione</div><ol class="steps">${r.steps.split('\n').filter(Boolean).map((s, i) => `<li><span>${esc(s)}</span>${stepTimerHTML(r.id, i, s)}</li>`).join('')}</ol>` : ''}
       ${typeof noteButton === 'function' ? noteButton('recipe', r.id) : ''}
       <div class="actions" style="flex-wrap:wrap">
         ${missing.length ? `<button class="btn dark" id="r-miss" style="flex-basis:100%">${icon('bag')} ${plural(missing.length, 'ingrediente finito', 'ingredienti finiti')}: già in lista</button>` : ''}
@@ -260,6 +260,7 @@ function openRecipe(id, ctx = null) {
       const miss = sh.querySelector('#r-miss'); if (miss) miss.onclick = () => { closeSheet(); setTab('list'); };
       sh.querySelector('#r-plan').onclick = () => ctx ? pickRecipe(ctx.day, ctx.meal) : planThis(r);
       if (typeof bindNoteButton === 'function') bindNoteButton(sh, () => openRecipe(id, ctx));
+      bindStepTimers(sh);
       const un = sh.querySelector('#r-unplan');
       if (un) un.onclick = async () => { const k = `${ctx.day}|${ctx.meal}`; await DB.del('plan', k); delete S.plan[k]; closeSheet(); render(); };
       sh.querySelector('#r-edit').onclick = () => openRecipeForm(r);
@@ -367,4 +368,109 @@ function openProfile(id) {
       await DB.put('profiles', p); closeSheet(); render(); toast(`Dieta di ${p.name} aggiornata`, 'happy');
     };
   });
+}
+
+// ---------- Timer nei passaggi ----------
+// Un timer per passaggio: parte dai minuti scritti nel testo (es. "cuoci 10 minuti"), si cambia con − e +.
+// Continua anche chiudendo la ricetta: la barretta in basso mostra quanto manca.
+const RTIMERS = {}; // chiave "ricetta|passaggio" -> { end, min, done, rid, label }
+const RTMIN = {};   // minuti scelti prima di avviare
+function stepMinutes(text) {
+  const h = text.match(/(\d+(?:[.,]\d+)?)\s*or[ae]\b/i);
+  const m = text.match(/(\d+)\s*(?:-\s*\d+\s*)?(?:minuti|minuto|min\b|')/i);
+  const v = (h ? parseFloat(h[1].replace(',', '.')) * 60 : 0) + (m ? parseInt(m[1], 10) : 0);
+  return v > 0 ? Math.min(600, Math.round(v)) : 0;
+}
+const fmtClock = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return (h ? `${h}:${String(m).padStart(2, '0')}` : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0'); };
+
+function stepTimerHTML(rid, i, text) {
+  const k = `${rid}|${i}`; const t = RTIMERS[k];
+  const min = RTMIN[k] || stepMinutes(text) || 5;
+  let inner;
+  if (t && t.done) inner = `<span class="st-clock done">Tempo scaduto</span><button type="button" class="btn sm dark" data-tk="${k}" data-ta="ok">OK</button>`;
+  else if (t) inner = `<span class="st-clock" data-tclock="${k}">${fmtClock(t.end - Date.now())}</span><button type="button" class="btn sm danger" data-tk="${k}" data-ta="stop">Stop</button>`;
+  else inner = `<button type="button" class="round xs" data-tk="${k}" data-ta="-1" aria-label="Un minuto in meno">−</button>
+    <button type="button" class="btn sm line st-go" data-tk="${k}" data-ta="start" data-min="${min}">${icon('clock')} Avvia ${min} min</button>
+    <button type="button" class="round xs" data-tk="${k}" data-ta="1" aria-label="Un minuto in più">+</button>`;
+  return `<div class="stimer ${t ? (t.done ? 'is-done' : 'is-on') : ''}" data-tbox="${k}" data-text="${esc(text)}">${inner}</div>`;
+}
+
+function bindStepTimers(root) {
+  root.querySelectorAll('[data-tbox]').forEach(box => {
+    box.querySelectorAll('[data-ta]').forEach(b => b.onclick = ev => {
+      ev.stopPropagation();
+      const k = b.dataset.tk; const a = b.dataset.ta; const text = box.dataset.text; const [rid] = k.split('|');
+      if (a === '-1' || a === '1') RTMIN[k] = Math.max(1, Math.min(600, (RTMIN[k] || stepMinutes(text) || 5) + Number(a)));
+      if (a === 'start') {
+        const min = Number(b.dataset.min) || 5;
+        const r = recipeById(rid);
+        RTIMERS[k] = { end: Date.now() + min * 60000, min, rid, label: `${r ? r.name : 'Ricetta'}, passaggio ${Number(k.split('|')[1]) + 1}` };
+        timerAudio(true);
+        if ('Notification' in window && Notification.permission === 'default' && Notification.requestPermission) Notification.requestPermission().catch(() => {});
+        toast(`Timer avviato: ${min} min`, 'excited');
+      }
+      if (a === 'stop' || a === 'ok') delete RTIMERS[k];
+      refreshStepTimer(k);
+      timerTick();
+    });
+  });
+}
+function refreshStepTimer(k) {
+  const box = document.querySelector(`[data-tbox="${k}"]`); if (!box) return;
+  const [rid, i] = k.split('|');
+  box.outerHTML = stepTimerHTML(rid, Number(i), box.dataset.text);
+  const nb = document.querySelector(`[data-tbox="${k}"]`); if (nb) bindStepTimers(nb.parentElement);
+}
+
+let timerAC = null;
+function timerAudio(unlock) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    if (!timerAC) timerAC = new AC();
+    if (timerAC.state === 'suspended') timerAC.resume();
+    if (unlock) return;
+    const t0 = timerAC.currentTime;
+    for (let n = 0; n < 6; n++) {
+      const o = timerAC.createOscillator(); const g = timerAC.createGain();
+      o.type = 'sine'; o.frequency.value = n % 2 ? 660 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + n * 0.32); g.gain.exponentialRampToValueAtTime(0.35, t0 + n * 0.32 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + n * 0.32 + 0.26);
+      o.connect(g).connect(timerAC.destination); o.start(t0 + n * 0.32); o.stop(t0 + n * 0.32 + 0.3);
+    }
+  } catch (e) { /* audio non disponibile */ }
+}
+
+let timerIv = null;
+function timerTick() {
+  const now = Date.now();
+  for (const [k, t] of Object.entries(RTIMERS)) {
+    if (t.done) continue;
+    if (t.end <= now) {
+      t.done = true; refreshStepTimer(k);
+      timerAudio(false);
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+      if (typeof sendNotice === 'function' && document.visibilityState !== 'visible') sendNotice('Timer finito', t.label);
+      else toast(`Tempo scaduto: ${t.label}`, 'excited');
+    } else {
+      const el = document.querySelector(`[data-tclock="${k}"]`); if (el) el.textContent = fmtClock(t.end - now);
+    }
+  }
+  timerBar();
+  const running = Object.values(RTIMERS).some(t => !t.done);
+  if (running && !timerIv) timerIv = setInterval(timerTick, 500);
+  if (!running && timerIv) { clearInterval(timerIv); timerIv = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') timerTick(); });
+
+// barretta in basso con i timer attivi, visibile anche fuori dalla ricetta
+function timerBar() {
+  let bar = document.getElementById('rtimerBar');
+  const list = Object.entries(RTIMERS);
+  if (!list.length) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'rtimerBar'; bar.className = 'rtbar'; document.body.append(bar); }
+  const html = list.map(([k, t]) => `<button type="button" class="rtpill ${t.done ? 'done' : ''}" data-rt="${k}">${icon('clock')}<b>${t.done ? 'Finito' : fmtClock(t.end - Date.now())}</b><span>${esc(t.label)}</span></button>`).join('');
+  if (bar.dataset.h !== html) {
+    bar.innerHTML = html; bar.dataset.h = html;
+    bar.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { const t = RTIMERS[b.dataset.rt]; if (t) { if (S.tab !== 'recipes') setTab('recipes'); openRecipe(t.rid); } });
+  }
 }

@@ -85,7 +85,7 @@ const ChScene = (() => {
     if (tab === 'calendar') return { mood: 'love', prop: 'none', kind: 'fog', glass: fog };
     if (tab === 'todo') return { mood: 'thinking', prop: 'note', kind: 'look' };
     if (tab === 'more') {
-      const over = typeof EXP_CATS !== 'undefined' && EXP_CATS.some(([id]) => S.budgets[id] && (S.expenses || []).filter(e => e.category === id && e.date.slice(0, 7) === ymd(new Date()).slice(0, 7)).reduce((s, e) => s + e.amount, 0) > S.budgets[id]);
+      const over = typeof EXP_CATS !== 'undefined' && EXP_CATS.some(([id]) => S.budgets[id] && (typeof visibleExpenses === 'function' ? visibleExpenses() : S.expenses || []).filter(e => e.category === id && e.date.slice(0, 7) === ymd(new Date()).slice(0, 7)).reduce((s, e) => s + e.amount, 0) > S.budgets[id]);
       return { mood: over ? 'worried' : 'happy', prop: 'coin', kind: over ? 'look' : 'money' };
     }
     return { mood: 'happy', prop: 'none', kind: 'look' };

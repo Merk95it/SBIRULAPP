@@ -18,7 +18,7 @@ async function receiptPhoto(file) {
 // scontrini archiviati + vecchie spese con foto non ancora archiviate
 function allReceipts() {
   const linked = new Set((S.receipts || []).map(r => r.expenseId).filter(Boolean));
-  const legacy = (S.expenses || []).filter(e => e.photo && !linked.has(e.id)).map(e => ({ id: 'exp-' + e.id, photo: e.photo, date: e.date, title: e.title, amount: e.amount, kind: e.category === 'spesa' ? 'cibo' : 'altro', expenseId: e.id, legacy: true }));
+  const legacy = (typeof visibleExpenses === 'function' ? visibleExpenses() : S.expenses || []).filter(e => e.photo && !linked.has(e.id)).map(e => ({ id: 'exp-' + e.id, photo: e.photo, date: e.date, title: e.title, amount: e.amount, kind: e.category === 'spesa' ? 'cibo' : 'altro', expenseId: e.id, legacy: true }));
   return [...(S.receipts || []), ...legacy].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 }
 function returnInfo(r) {

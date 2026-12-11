@@ -33,7 +33,7 @@ function homeHTML() {
   const est = toBuy().reduce((s, i) => s + ((lastPrice(prefOf(i)) || {}).price || 0), 0);
   const myChores = (S.chores || []).filter(c => c.due <= today && choreWho(c) === (p && p.id));
   const month = today.slice(0, 7);
-  const spent = (S.expenses || []).filter(e => e.date.slice(0, 7) === month && e.category !== 'saldo').reduce((s, e) => s + e.amount, 0);
+  const spent = (typeof visibleExpenses === 'function' ? visibleExpenses() : S.expenses || []).filter(e => e.date.slice(0, 7) === month && e.category !== 'saldo').reduce((s, e) => s + e.amount, 0);
   const debt = typeof debtLine === 'function' ? debtLine() : null;
   const out = S.items.filter(i => i.status === 'out').length;
   const low = S.items.filter(i => i.status === 'low').length;
@@ -187,7 +187,7 @@ async function checkNotifications() {
   }
   if (prefs.budget && on('more') && typeof EXP_CATS !== 'undefined') {
     const month = today.slice(0, 7);
-    const over = EXP_CATS.filter(([id]) => S.budgets[id]).map(([id, n]) => ({ n, pct: (S.expenses || []).filter(e => e.category === id && e.date.slice(0, 7) === month).reduce((s, e) => s + e.amount, 0) / S.budgets[id] })).filter(x => x.pct >= 0.8);
+    const over = EXP_CATS.filter(([id]) => S.budgets[id]).map(([id, n]) => ({ n, pct: (typeof visibleExpenses === 'function' ? visibleExpenses() : S.expenses || []).filter(e => e.category === id && e.date.slice(0, 7) === month).reduce((s, e) => s + e.amount, 0) / S.budgets[id] })).filter(x => x.pct >= 0.8);
     if (over.length) await once('budget', 'Budget', over.map(x => `${x.n} al ${Math.round(x.pct * 100)}%`).join(' · '));
   }
   try { localStorage.setItem('sbirulapp-notified', JSON.stringify(Object.fromEntries(Object.entries(sent).filter(([k]) => k.endsWith(today) || k.startsWith('note|') || k.startsWith('msg|'))))); } catch (e) { /* ignora */ }
