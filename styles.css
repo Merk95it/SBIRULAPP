@@ -1060,3 +1060,42 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .wgbody .btn { margin-top: 6px; }
 html[data-theme=dark] .wghit .yes, html[data-theme=dark] .wglab.yes { color: #6fd194; }
 html[data-theme=dark] .wghit .no, html[data-theme=dark] .wglab.no { color: #ff8f9a; }
+
+/* ---------- Carte fedeltà nella lista spesa (v24) ---------- */
+.lc-sub { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lc-sub small { font-size: 11.5px; }
+.lcards { display: flex; gap: 10px; overflow-x: auto; margin: 0 -20px 6px; padding: 2px 20px 10px; scroll-padding: 0 20px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.lcards::-webkit-scrollbar { display: none; }
+.lcards.in-sheet { margin: 0 0 4px; padding: 2px 0 6px; }
+.lcard {
+  flex: none; width: 148px; aspect-ratio: 1.586; border-radius: 16px; padding: 12px; scroll-snap-align: start;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; text-align: left;
+  border: 1px solid var(--edge); box-shadow: var(--shadow); color: var(--ink); font: inherit; background-size: cover; background-position: center;
+  transition: transform .15s;
+}
+.lcard:active { transform: scale(.97); }
+.lcard b { font-size: 15px; font-weight: 600; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.lcard small { font-size: 11.5px; color: color-mix(in srgb, var(--ink) 62%, transparent); margin-top: 2px; }
+.lcard.photo, .lcard.photo small { color: #fff; }
+.lcard.photo b { text-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+.lcard.add { align-items: center; justify-content: center; gap: 4px; background: transparent; border: 1.5px dashed var(--line); box-shadow: none; color: var(--muted); }
+.lcard.add svg.ico { width: 24px; height: 24px; }
+.cardshow { background: #fff; color: #000; border-radius: 20px; padding: 18px 16px 14px; margin-bottom: 12px; display: grid; justify-items: center; gap: 8px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .06); }
+.cardshow.sm { padding: 12px; margin: -4px 0 14px; }
+.cardshow .vmeta { color: #77738a; text-align: center; }
+.cs-code { width: 100%; display: grid; justify-items: center; }
+.cs-code svg.bcode { width: 100%; max-width: 420px; height: 110px; }
+.cardshow.sm .cs-code svg.bcode { height: 70px; }
+.cs-code svg.qcode { width: 72%; max-width: 260px; height: auto; }
+.cardshow.sm .cs-code svg.qcode { width: 120px; }
+.cs-num { font-family: ui-monospace, Menlo, monospace; font-size: 21px; letter-spacing: .06em; font-weight: 600; text-align: center; word-break: break-all; }
+.cs-photo { width: 100%; border-radius: 12px; display: block; }
+.cs-more { margin: 0 4px 12px; font-size: 14px; color: var(--muted); }
+.cs-more summary { cursor: pointer; margin-bottom: 8px; }
+.cs-front { width: 100%; aspect-ratio: 1.586; object-fit: cover; border-radius: 18px; margin-bottom: 12px; display: block; }
+.cs-notes { margin: 0 6px 12px; font-size: 14.5px; }
+.cd-tints { display: flex; gap: 10px; }
+.cd-tints button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--edge); }
+.cd-tints button.on { box-shadow: 0 0 0 2px var(--bg, #fff), 0 0 0 4px var(--ink); }
+.cd-photos .photo-pick { aspect-ratio: 1.586; }
+.cd-photos .photo-pick .pp span { font-size: 12.5px; text-align: center; }
