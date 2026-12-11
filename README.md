@@ -16,5 +16,15 @@ Apri il sito in Safari sull'iPhone → Condividi → "Aggiungi alla schermata Ho
 2. SQL Editor → incolla `supabase.sql` → Run.
 3. Metti Project URL e chiave publishable in `config.js`.
 
+## Ricette da un link
+Il pulsante **Da link** nel ricettario usa la funzione Supabase `import-recipe` (gratuita, nel piano free).
+Per attivarla, una volta sola:
+1. supabase.com → il tuo progetto → **Edge Functions** → **Deploy a new function** → **Via Editor**.
+2. Nome della funzione: `import-recipe` (esatto).
+3. Cancella il codice di esempio e incolla tutto `supabase/functions/import-recipe/index.ts`.
+4. **Deploy function**. Lascia attivo "Verify JWT": l'app manda la chiave publishable.
+
+La funzione apre la pagina, legge la scheda ricetta (schema.org Recipe) e restituisce nome, tempi, porzioni, kcal, ingredienti, passaggi e foto. Non salva nulla.
+
 ## File
 `index.html`, `styles.css`, `app.js` e un file per sezione, `db.js` (IndexedDB), `sync.js` (casa condivisa), `config.js` (server), `sw.js` (offline), `supabase.sql` (database).
