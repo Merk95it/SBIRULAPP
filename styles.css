@@ -320,6 +320,18 @@ h2.sec { font-size: 24px; font-weight: 600; letter-spacing: -0.3px; margin: 18px
 .rmini .shot .ini { font-size: 22px; }
 .rmini b { display: block; font-weight: 600; font-size: 15px; }
 .rowsec { display: flex; justify-content: space-between; align-items: center; }
+.rowbtns { display: flex; gap: 8px; }
+.meal b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.meal .splitbtn { margin-top: auto; align-self: flex-start; font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 75%, transparent); }
+.meal.split { gap: 6px; }
+.meal .mrow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 55%, transparent); border: 0; color: inherit; font: inherit; }
+.meal .mrow .who { font-size: 12px; font-weight: 600; opacity: .7; }
+.meal .mrow b { font-size: 15px; -webkit-line-clamp: 2; }
+.addmeals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.diet.one { grid-template-columns: 1fr; }
+.diprev { margin: 6px 0 12px; }
+.diprev .diday { padding: 10px 12px; border-radius: 14px; background: var(--glass-strong); border: 1px solid var(--edge); margin-top: 8px; }
+.diprev .diday .vmeta span { font-weight: 600; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 2px 2px; }
 .tags .mini { background: color-mix(in srgb, var(--ink) 5%, transparent); font-size: 11.5px; padding: 3px 9px; }
 .rcard .tag svg.ico { stroke-width: 2; }
