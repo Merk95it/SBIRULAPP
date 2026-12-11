@@ -291,23 +291,8 @@ const Gate = (() => {
       <button class="btn dark block" id="g-retry">Riprova</button>`, r => { r.querySelector('#g-retry').onclick = retry; });
   }
 
-  async function localCount() {
-    let n = 0;
-    for (const st of DB.stores) if (st !== 'settings') n += (await DB.all(st)).length;
-    return n;
-  }
-  // Se il telefono ha già dei dati (es. versione senza account), chiedo cosa farne
-  async function chooseMode() {
-    if (!(await localCount())) return 'replace';
-    return new Promise(res => show(`${hero('Dati già presenti', 'Su questo telefono ci sono già dei dati. Cosa ne faccio?', 'thinking')}
-      <button class="btn dark block" id="g-rep">Usa solo i dati della casa</button>
-      <p class="vmeta" style="margin:6px 6px 14px">Consigliato se ti stai unendo a una casa che esiste già.</p>
-      <button class="btn line block" id="g-mer">Porta anche i miei nella casa</button>
-      <p class="vmeta" style="margin:6px 6px 14px">Aggiunge alla casa tutto quello che hai già inserito qui.</p>`, r => {
-      r.querySelector('#g-rep').onclick = () => res('replace');
-      r.querySelector('#g-mer').onclick = () => res('merge');
-    }));
-  }
+  // Al login il telefono è già vuoto: si prendono sempre e solo i dati della casa.
+  const chooseMode = async () => 'replace';
 
   function house(done) {
     const inv = pendingInvite();
@@ -323,8 +308,7 @@ const Gate = (() => {
       <button class="g-link" id="g-out">Esci dall’account</button>`, r => {
       r.querySelector('#g-create').onclick = async e => {
         try {
-          const mode = await localCount() ? 'merge' : 'replace';
-          await busy(e.target, 'Creo la casa…', () => Sync.createHouse(r.querySelector('#g-name').value.trim() || `Casa di ${Auth.username()}`, mode));
+          await busy(e.target, 'Creo la casa…', () => Sync.createHouse(r.querySelector('#g-name').value.trim() || `Casa di ${Auth.username()}`, 'replace'));
           done();
         } catch (x) { err(r, x.message); }
       };
@@ -388,9 +372,9 @@ const Gate = (() => {
   }
 
   // Al primo avvio niente dati di prova: l'app parte vuota.
-  async function fresh() {
+  async function fresh(force) {
     let seeded = null; try { seeded = localStorage.getItem('sbirulapp-seed'); } catch (e) { /* ignora */ }
-    if (seeded) return;
+    if (seeded && !force) return;
     for (const [k, v] of [['sbirulapp-seed', 'v2'], ['sbirulapp-recipes', 'v1'], ['sbirulapp-home', 'v1'], ['sbirulapp-notes', 'v1'], ['sbirulapp-todos', 'v1']]) {
       try { localStorage.setItem(k, v); } catch (e) { /* ignora */ }
     }
@@ -405,12 +389,21 @@ const Gate = (() => {
     if (!Auth.configured()) return;
     const q = new URLSearchParams(location.search);
     if (q.get('invito')) { setInvite(q.get('invito').trim().toUpperCase()); history.replaceState(null, '', location.pathname + location.hash); }
+    const hadSession = !!Auth.session();
     const link = await Auth.fromLink();
+    let wiped = hadSession;
     await new Promise(async resolve => {
       const step = async () => {
         try {
           if (!Auth.session()) return welcome(step, link && link.error ? 'Il link non è più valido: chiedine uno nuovo.' : Auth.expired() ? 'Accedi di nuovo per continuare.' : '');
           if (link && link.type === 'recovery') { link.type = null; return newPass(step); }
+          if (!wiped) {
+            // Appena fatto l'accesso: il telefono riparte vuoto, poi arrivano i dati della casa
+            wiped = true;
+            await Sync.forget();
+            try { localStorage.removeItem('sbirulapp-me'); } catch (e) { /* ignora */ }
+            await fresh(true);
+          }
           const inv = pendingInvite();
           if (Sync.hasHouse() && !inv) return profile(finish);
           if (inv && Sync.hasHouse()) {

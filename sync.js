@@ -215,7 +215,7 @@ const Sync = (() => {
   }
   async function createHouse(name, mode) {
     const rows = await rpc('sbirulapp_create_house', { p_name: name, p_secret: newCode() + newCode(), p_invite: newInvite() });
-    await attach(rows[0], mode || 'merge');
+    await attach(rows[0], mode || 'replace');
   }
   async function joinHouse(invite, mode) {
     const rows = await rpc('sbirulapp_join', { p_invite: invite });
