@@ -2,7 +2,7 @@
 'use strict';
 
 const WHO_TINT = ['arancio', 'azzurro', 'rosso', 'blu']; // viola = insieme
-const REPEAT = [['none', 'Una volta'], ['weekly', 'Ogni settimana'], ['monthly', 'Ogni mese']];
+const REPEAT = [['none', 'Una volta'], ['weekly', 'Ogni settimana'], ['monthly', 'Ogni mese'], ['yearly', 'Ogni anno']];
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
 const person = id => (S.profiles || []).find(p => p.id === id);
@@ -22,9 +22,19 @@ function eventsOn(ds) {
     if (e.date > ds) return false;
     if (e.repeat === 'weekly') return fromYmd(e.date).getDay() === d.getDay();
     if (e.repeat === 'monthly') return fromYmd(e.date).getDate() === d.getDate();
+    if (e.repeat === 'yearly') return sameYearDay(e.date, d);
     return false;
   }).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
 }
+// stesso giorno e mese (chi è nato il 29 febbraio festeggia il 28 negli anni non bisestili)
+function sameYearDay(orig, d) {
+  const o = fromYmd(orig); let day = o.getDate();
+  if (o.getMonth() === 1 && day === 29 && new Date(d.getFullYear(), 1, 29).getMonth() !== 1) day = 28;
+  return o.getMonth() === d.getMonth() && day === d.getDate();
+}
+const isBday = e => e && e.kind === 'birthday';
+const bdayAge = (e, ds) => (isBday(e) && e.year ? fromYmd(ds).getFullYear() - fromYmd(e.date).getFullYear() : 0);
+const evTint = e => (isBday(e) ? 'rosso' : whoTint(e.who));
 const choresDue = ds => (S.chores || []).filter(c => c.due <= ds);
 
 // ---------- Dati di prova ----------
@@ -77,23 +87,24 @@ function renderCalendar() {
       </div>
       ${ch('love', 'heart', 150)}
     </section>
+    <button class="calsearch" id="calSearch">${icon('search')}<span>Cerca nel calendario</span></button>
     <div class="monthbar"><button class="round sm" data-m="-1" aria-label="Mese prima">${icon('chev-l')}</button>
       <b>${MONTHS[sel.getMonth()].replace(/^./, c => c.toUpperCase())} ${sel.getFullYear()}</b>
       <button class="round sm" data-m="1" aria-label="Mese dopo">${icon('chev-r')}</button></div>
     <div class="month">
       ${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(d => `<span class="wd">${d}</span>`).join('')}
       ${cells.slice(0, lastRow).map(c => { const ds = ymd(c); const es = eventsOn(ds); const out = c.getMonth() !== sel.getMonth();
-        const dots = [...new Set(es.map(e => whoTint(e.who)))].slice(0, 3);
+        const dots = [...new Set(es.map(evTint))].slice(0, 3);
         return `<button class="mday ${out ? 'out' : ''} ${ds === S.calDay ? 'active' : ''} ${ds === today ? 'today' : ''}" data-d="${ds}">
           <b>${c.getDate()}</b><span class="mdots">${dots.map(t => `<i style="background:var(--${t}-ink)"></i>`).join('')}</span></button>`; }).join('')}
     </div>
     <h2 class="sec rowsec"><span>${S.calDay === today ? 'Oggi' : sel.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</span>
-      <button class="btn sm dark" id="newEvent">${icon('plus')} Evento</button></h2>
+      <span class="rowbtns"><button class="btn sm line" id="newBday">${icon('cake')} Compleanno</button><button class="btn sm dark" id="newEvent">${icon('plus')} Evento</button></span></h2>
     ${evs.length ? evs.map(e => `
-      <button class="ev t-${whoTint(e.who)} ${e.photo ? 'withpic' : ''}" data-ev="${e.id}">
+      <button class="ev t-${evTint(e)} ${e.photo ? 'withpic' : ''} ${isBday(e) ? 'bday' : ''}" data-ev="${e.id}">
         ${e.photo ? `<img class="evpic" src="${esc(e.photo)}" alt="">` : ''}
-        <span class="evtime">${e.start ? esc(e.start) : 'Tutto il giorno'}${e.end ? `<small>${esc(e.end)}</small>` : ''}</span>
-        <span><b>${esc(e.title)}</b><span class="vmeta">${esc(whoName(e.who))}${e.repeat !== 'none' ? ` · ${REPEAT.find(r => r[0] === e.repeat)[1].toLowerCase()}` : ''}${e.notes ? ' · ' + esc(e.notes) : ''}</span></span>
+        ${isBday(e) ? `<span class="evtime evcake">${icon('cake')}</span>` : `<span class="evtime">${e.start ? esc(e.start) : 'Tutto il giorno'}${e.end ? `<small>${esc(e.end)}</small>` : ''}</span>`}
+        <span><b>${esc(e.title)}</b><span class="vmeta">${isBday(e) ? (bdayAge(e, S.calDay) > 0 ? `compie ${bdayAge(e, S.calDay)} anni` : 'compleanno') : esc(whoName(e.who))}${!isBday(e) && e.repeat !== 'none' ? ` · ${REPEAT.find(r => r[0] === e.repeat)[1].toLowerCase()}` : ''}${e.notes ? ' · ' + esc(e.notes) : ''}</span></span>
       </button>`).join('') : `<div class="empty" style="padding-top:4px"><span>Nessun impegno in questo giorno.</span></div>`}
     ${meals.length ? `<div class="sub">Si mangia</div>${meals.map(x => `<div class="evline">${esc(x.l)}: <b>${esc(x.r.name)}</b></div>`).join('')}` : ''}
     <h2 class="sec rowsec"><span>Faccende</span><button class="btn sm line" id="newChore">${icon('plus')} Faccenda</button></h2>
@@ -115,12 +126,15 @@ function renderCalendar() {
   view.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => choreUndo(b.dataset.undo));
   view.querySelectorAll('[data-ce]').forEach(b => b.onclick = () => openChore(S.chores.find(c => c.id === b.dataset.ce)));
   $('#newEvent').onclick = () => openEvent(null);
+  $('#newBday').onclick = () => openBirthday(null);
+  $('#calSearch').onclick = () => openCalSearch();
   $('#newChore').onclick = () => openChore(null);
   if (typeof bindWaste === 'function') bindWaste();
 }
 
 // ---------- Eventi ----------
 function openEvent(e) {
+  if (isBday(e)) return openBirthday(e);
   const people = S.profiles || [];
   const ev = e ? { ...e } : { id: DB.uid(), title: '', date: S.calDay, start: '', end: '', who: 'both', repeat: 'none', notes: '' };
   openSheet(`
@@ -167,7 +181,7 @@ function openEvent(e) {
 function shareIcs(ev) {
   const d = ev.date.replace(/-/g, '');
   const t = s => s ? s.replace(':', '') + '00' : '';
-  const rr = ev.repeat === 'weekly' ? 'RRULE:FREQ=WEEKLY\r\n' : ev.repeat === 'monthly' ? 'RRULE:FREQ=MONTHLY\r\n' : '';
+  const rr = ev.repeat === 'weekly' ? 'RRULE:FREQ=WEEKLY\r\n' : ev.repeat === 'monthly' ? 'RRULE:FREQ=MONTHLY\r\n' : ev.repeat === 'yearly' ? 'RRULE:FREQ=YEARLY\r\n' : '';
   const when = ev.start ? `DTSTART:${d}T${t(ev.start)}\r\nDTEND:${d}T${t(ev.end || ev.start)}\r\n` : `DTSTART;VALUE=DATE:${d}\r\n`;
   const txt = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SBIRULAPP//IT\r\nBEGIN:VEVENT\r\nUID:${ev.id}@sbirulapp\r\nDTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z\r\n${when}${rr}SUMMARY:${ev.title.replace(/[,;]/g, ' ')}\r\nDESCRIPTION:${whoName(ev.who)}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
   const file = new File([txt], 'evento.ics', { type: 'text/calendar' });
@@ -250,5 +264,95 @@ function openChore(c) {
       if (!(await ask(`Eliminare ${ch_.name}?`, 'Elimina', true, 'worried'))) return openChore(c);
       await DB.del('chores', ch_.id); S.chores = S.chores.filter(x => x.id !== ch_.id); render();
     };
+  });
+}
+
+// ---------- Compleanni ----------
+// Un compleanno è un evento { kind: 'birthday', name, date (giorno di nascita), year: true se l'anno è vero, repeat: 'yearly' }
+Object.assign(ICONS, {
+  cake: '<path d="M4.5 20.5v-6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v6.5M3.5 20.5h17"/><path d="M4.5 16c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 1.5-.7 1.5-.7M12 12V8.5M8 12V9.5M16 12V9.5"/><path d="M12 6.2c-.7-.6-.7-1.6 0-2.7.7 1.1.7 2.1 0 2.7z"/>'
+});
+
+function openBirthday(e) {
+  const thisYear = new Date().getFullYear();
+  const b = e ? { ...e } : { id: DB.uid(), kind: 'birthday', name: '', date: S.calDay, year: false, repeat: 'yearly', who: 'both', notes: '' };
+  // senza anno teniamo la data nell'anno in corso per il campo del modulo
+  const shown = b.year ? b.date : `${thisYear}${b.date.slice(4)}`;
+  openSheet(`
+    <div class="sheet-head"><div><h3>${e ? 'Compleanno' : 'Nuovo compleanno'}</h3><p class="lead">Torna ogni anno nel calendario e nella home.</p></div>${ch('love', 'heart', 90)}</div>
+    ${photoPickerHTML(b.photo, 'Foto (facoltativa)')}
+    <label class="f"><span>Di chi</span><input id="b-name" value="${esc(b.name || '')}" placeholder="es. Mamma, Luca"></label>
+    <label class="f"><span>Giorno</span><input id="b-date" type="date" value="${shown}"></label>
+    <label class="toggle"><span><b>So l’anno di nascita</b><span class="vmeta">Così vedete quanti anni compie</span></span><input type="checkbox" id="b-year" ${b.year ? 'checked' : ''}><i></i></label>
+    <label class="f" style="margin-top:12px"><span>Note</span><input id="b-notes" value="${esc(b.notes || '')}" placeholder="es. idea regalo"></label>
+    <div class="actions"><button class="btn line" id="b-cancel">Annulla</button><button class="btn dark" id="b-save">Salva</button></div>
+    ${e ? `<div class="actions"><button class="btn line" id="b-ics">${icon('cal')} Nel calendario iPhone</button><button class="btn danger" id="b-del">Elimina</button></div>` : ''}
+  `, sh => {
+    sh.querySelector('#b-cancel').onclick = closeSheet;
+    sh.querySelector('#b-save').onclick = async () => {
+      b.name = sh.querySelector('#b-name').value.trim();
+      if (!b.name) return toast('Scrivi di chi è il compleanno', 'thinking');
+      const d = sh.querySelector('#b-date').value || shown;
+      b.year = sh.querySelector('#b-year').checked;
+      if (b.year && Number(d.slice(0, 4)) >= thisYear) return toast('Metti l’anno di nascita, oppure togli la spunta', 'thinking');
+      // senza anno: data nel passato così compare già da quest'anno
+      b.date = b.year ? d : `${Math.min(thisYear, 2000)}${d.slice(4)}`;
+      b.title = `Compleanno di ${b.name}`; b.repeat = 'yearly'; b.who = 'both'; b.start = ''; b.end = '';
+      b.notes = sh.querySelector('#b-notes').value.trim();
+      b.photo = sh.querySelector('.photo-pick').dataset.photo || b.photo || null;
+      await DB.put('events', b);
+      S.events = [...S.events.filter(x => x.id !== b.id), b];
+      S.calDay = nextOccurrence(b, ymd(new Date())) || S.calDay; closeSheet(); render(); toast('Compleanno salvato', 'love');
+    };
+    const del = sh.querySelector('#b-del');
+    if (del) del.onclick = async () => {
+      if (!(await ask(`Eliminare il compleanno di ${b.name}?`, 'Elimina', true, 'worried'))) return openBirthday(e);
+      await DB.del('events', b.id); S.events = S.events.filter(x => x.id !== b.id); render(); toast('Compleanno eliminato', 'sleepy');
+    };
+    const ics = sh.querySelector('#b-ics');
+    if (ics) ics.onclick = () => shareIcs(b);
+  });
+}
+
+// prossima volta (da 'from' in poi) in cui cade un evento; null se è già passato e non si ripete
+function nextOccurrence(e, from) {
+  if (!e.repeat || e.repeat === 'none') return e.date >= from ? e.date : null;
+  let d = fromYmd(e.date > from ? e.date : from);
+  for (let i = 0; i < 370; i++) { const ds = ymd(d); if (eventsOn(ds).some(x => x.id === e.id)) return ds; d = addDays(d, 1); }
+  return null;
+}
+
+// ---------- Cerca nel calendario ----------
+function openCalSearch(q = '') {
+  openSheet(`
+    <h3>Cerca nel calendario</h3>
+    <div class="search-wrap"><input class="field-in" id="cs-q" type="search" placeholder="Evento, compleanno, faccenda, nota" value="${esc(q)}" autocomplete="off"></div>
+    <div id="cs-res"></div>`, sh => {
+    const inp = sh.querySelector('#cs-q'); const res = sh.querySelector('#cs-res');
+    const today = ymd(new Date());
+    const dlabel = ds => { const d = fromYmd(ds); return ds === today ? 'Oggi' : d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }); };
+    const draw = () => {
+      const v = inp.value.trim().toLowerCase();
+      if (!v) {
+        const soon = (S.events || []).filter(isBday).map(e => ({ e, d: nextOccurrence(e, today) })).filter(x => x.d).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 5);
+        res.innerHTML = soon.length ? `<div class="sub">Prossimi compleanni</div>${soon.map(x => hitHTML(x.e, x.d)).join('')}` : '<p class="vmeta" style="margin:4px 6px">Scrivi una parola: cerca tra eventi, compleanni, note e faccende.</p>';
+        return bind();
+      }
+      const hit = s => (s || '').toLowerCase().includes(v);
+      const evs = (S.events || []).filter(e => hit(e.title) || hit(e.notes) || hit(e.name) || (!isBday(e) && hit(whoName(e.who))))
+        .map(e => ({ e, d: nextOccurrence(e, today) || e.date, past: !nextOccurrence(e, today) }));
+      const next = evs.filter(x => !x.past).sort((a, b) => a.d.localeCompare(b.d));
+      const past = evs.filter(x => x.past).sort((a, b) => b.d.localeCompare(a.d));
+      const chores = (S.chores || []).filter(c => hit(c.name));
+      res.innerHTML = (next.length ? `<div class="sub">In arrivo</div>${next.map(x => hitHTML(x.e, x.d)).join('')}` : '')
+        + (chores.length ? `<div class="sub">Faccende</div>${chores.map(c => `<button class="cshit" data-go="${c.due}"><span class="cshd">${esc(dlabel(c.due))}</span><span><b>${esc(c.name)}</b><span class="vmeta">tocca a ${esc((person(choreWho(c)) || { name: '—' }).name)}</span></span></button>`).join('')}` : '')
+        + (past.length ? `<div class="sub">Già passati</div>${past.map(x => hitHTML(x.e, x.d)).join('')}` : '')
+        || `<div class="empty" style="padding-top:4px">${ch('thinking', 'search', 90)}<b>Niente con “${esc(inp.value.trim())}”</b></div>`;
+      bind();
+    };
+    const hitHTML = (e, ds) => `<button class="cshit t-${evTint(e)}" data-go="${ds}"><span class="cshd">${esc(dlabel(ds))}</span><span><b>${isBday(e) ? icon('cake') + ' ' : ''}${esc(e.title)}</b><span class="vmeta">${isBday(e) ? (bdayAge(e, ds) > 0 ? `compie ${bdayAge(e, ds)} anni` : 'ogni anno') : [e.start, whoName(e.who), e.repeat !== 'none' ? REPEAT.find(r => r[0] === e.repeat)[1].toLowerCase() : ''].filter(Boolean).map(esc).join(' · ')}${e.notes ? ' · ' + esc(e.notes) : ''}</span></span></button>`;
+    const bind = () => res.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.calDay = b.dataset.go; closeSheet(); if (S.tab !== 'calendar') setTab('calendar'); else renderCalendar(); const t = document.querySelector('.rowsec'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    inp.oninput = draw; draw();
+    setTimeout(() => inp.focus(), 60);
   });
 }

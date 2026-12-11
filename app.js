@@ -245,6 +245,71 @@ function renderShop() {
     view.insertAdjacentHTML('beforeend', shopSwitchHTML('bottom'));
     view.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { if (S.shopView === b.dataset.sv && !b.closest('.bottom')) return; S.shopView = b.dataset.sv; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   }
+  mountShopSearch();
+}
+
+// ---------- Cerca in dispensa e lista, con suggerimenti ----------
+function mountShopSearch() {
+  const hero = view.querySelector('.hero'); if (!hero || !S.items.length && !S.extras.length) return;
+  const inList = (S.shopView || 'list') === 'list' && sectionOn('list');
+  hero.insertAdjacentHTML('afterend', `<div class="ssearch" id="ssearch">
+    <span class="ssi">${icon('search')}</span>
+    <input id="shopQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="${inList ? 'Cerca nella lista o in dispensa' : 'Cerca in dispensa, es. latte'}" value="${esc(S.q)}" aria-label="Cerca">
+    <button type="button" class="ssx" id="shopQx" aria-label="Cancella" ${S.q ? '' : 'hidden'}>${icon('close')}</button>
+    <div class="sugg" id="shopSugg" role="listbox" hidden></div></div>
+    <p class="vmeta ssnone" id="ssNone" hidden></p>`);
+  const inp = $('#shopQ'), box = $('#shopSugg'), x = $('#shopQx');
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const brandOf = i => (prefOf(i) || {}).brand || '';
+  const score = (name, brand, q) => { const n = norm(name), b = norm(brand); if (n.startsWith(q)) return 0; if (n.split(/\s+/).some(w => w.startsWith(q))) return 1; if (n.includes(q)) return 2; if (b.includes(q)) return 3; return -1; };
+  const listed = id => toBuy().some(i => i.id === id);
+  const filter = () => {
+    const q = norm(inp.value.trim()); let shown = 0;
+    view.querySelectorAll('.pcard[data-id], .row-card[data-item], .row-card[data-extra]').forEach(el => {
+      const it = el.dataset.id || el.dataset.item ? S.items.find(i => i.id === (el.dataset.id || el.dataset.item)) : null;
+      const ex = el.dataset.extra ? S.extras.find(e => e.id === el.dataset.extra) : null;
+      const ok = !q || (it ? score(it.name, brandOf(it), q) >= 0 : ex ? norm(ex.name).includes(q) : true);
+      el.hidden = !ok; if (ok) shown++;
+    });
+    view.querySelectorAll('.sub').forEach(h => { let n = h.nextElementSibling, any = false; while (n && !n.classList.contains('sub') && n.classList.contains('row-card')) { if (!n.hidden) any = true; n = n.nextElementSibling; } if (h.nextElementSibling && h.nextElementSibling.classList.contains('row-card')) h.hidden = !any; });
+    const none = $('#ssNone'); none.hidden = !q || shown > 0;
+    if (q && !shown) none.textContent = inList ? `“${inp.value.trim()}” non è in lista: scegli un suggerimento o aggiungilo.` : `Nessun prodotto con “${inp.value.trim()}” in dispensa.`;
+  };
+  const suggest = () => {
+    const raw = inp.value.trim(); const q = norm(raw);
+    x.hidden = !raw;
+    if (!q) { box.hidden = true; box.innerHTML = ''; return; }
+    const hits = S.items.map(i => ({ i, s: score(i.name, brandOf(i), q) })).filter(h => h.s >= 0).sort((a, b) => a.s - b.s || a.i.name.localeCompare(b.i.name, 'it')).slice(0, 6);
+    const ex = inList ? S.extras.filter(e => norm(e.name).includes(q)).slice(0, 3) : [];
+    const exact = S.items.some(i => norm(i.name) === q) || S.extras.some(e => norm(e.name) === q);
+    const where = i => listed(i.id) ? (S.cart[i.id] ? 'nel carrello' : 'in lista') : STATUS_LABEL[i.status].toLowerCase();
+    box.innerHTML = hits.map(({ i }) => `<button type="button" class="sg" data-sgi="${i.id}"><i class="dot ${i.status}"></i><span><b>${esc(i.name)}</b>${brandOf(i) ? `<small>${esc(brandOf(i))}</small>` : ''}</span><em>${inList && !listed(i.id) ? 'metti in lista' : esc(where(i))}</em></button>`).join('')
+      + ex.map(e => `<button type="button" class="sg" data-sge="${e.id}"><i class="dot unk"></i><span><b>${esc(e.name)}</b><small>aggiunto a mano</small></span><em>${e.done ? 'preso' : 'in lista'}</em></button>`).join('')
+      + (!exact ? (inList ? `<button type="button" class="sg add" data-sgn="1">${icon('plus')}<span><b>Aggiungi “${esc(raw)}” alla lista</b></span></button>`
+        : `<button type="button" class="sg add" data-sgp="1">${icon('plus')}<span><b>Nuovo prodotto “${esc(raw)}”</b></span></button>`) : '');
+    box.hidden = !box.innerHTML;
+    box.querySelectorAll('.sg').forEach(b => b.onmousedown = ev => ev.preventDefault());
+    box.querySelectorAll('[data-sgi]').forEach(b => b.onclick = () => pickItem(S.items.find(i => i.id === b.dataset.sgi)));
+    box.querySelectorAll('[data-sge]').forEach(b => b.onclick = () => { clear(); flash(`[data-extra="${b.dataset.sge}"]`); });
+    const nb = box.querySelector('[data-sgn]'); if (nb) nb.onclick = async () => { const e = { id: DB.uid(), name: raw, done: false, createdAt: nowIso() }; await DB.put('extras', e); S.extras.push(e); S.q = ''; render(); toast(`${raw} aggiunto alla lista`, 'happy'); };
+    const np = box.querySelector('[data-sgp]'); if (np) np.onclick = () => { clear(); openNewProduct(raw); };
+  };
+  const clear = () => { inp.value = ''; S.q = ''; box.hidden = true; x.hidden = true; filter(); inp.blur(); };
+  const flash = sel => { const el = view.querySelector(sel); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
+  const pickItem = async item => {
+    if (!item) return;
+    if (!inList) { clear(); return openDetail(item.id); }
+    if (listed(item.id)) { clear(); return flash(`[data-item="${item.id}"]`); }
+    item.status = 'out'; await saveItem(item); S.q = ''; render();
+    toast(`${item.name} messo in lista`, 'wink'); setTimeout(() => flash(`[data-item="${item.id}"]`), 60);
+  };
+  inp.oninput = () => { S.q = inp.value; suggest(); filter(); };
+  inp.onfocus = suggest;
+  inp.onblur = () => setTimeout(() => { box.hidden = true; }, 150);
+  inp.onkeydown = e => { if (e.key === 'Enter') { const f = box.querySelector('.sg'); if (f) f.click(); } if (e.key === 'Escape') clear(); };
+  x.onclick = () => { clear(); render(); };
+  filter();
+  if (S.searchFocus) { S.searchFocus = false; inp.focus(); inp.scrollIntoView({ block: 'center' }); }
 }
 
 // ---------- Dispensa ----------
@@ -276,7 +341,6 @@ function renderPantry() {
     <div class="stats" id="pantry-top" style="margin:0 4px 12px">
       <span class="stat"><i class="dot"></i>${counts.ok} ci sono</span><span class="stat"><i class="dot low"></i>${counts.low} ${counts.low === 1 ? 'quasi finito' : 'quasi finiti'}</span><span class="stat"><i class="dot out"></i>${counts.out} ${counts.out === 1 ? 'finito' : 'finiti'}</span></div>
     <button class="btn dark block" id="addProd" style="margin:-4px 0 16px">${icon('plus')} Aggiungi prodotto</button>
-    ${S.searchOpen ? `<div class="search-wrap"><input class="field-in" id="q" type="search" placeholder="Cerca prodotto o marca" value="${esc(S.q)}"></div>` : ''}
     <div class="pills" role="tablist">
       <button class="pill ${S.filter === 'all' ? 'active' : ''}" data-f="all">Tutto<span class="n">${S.items.length}</span></button>
       <button class="pill ${S.filter === 'buy' ? 'active' : ''}" data-f="buy">Da ricomprare<span class="n">${counts.low + counts.out}</span></button>
@@ -285,11 +349,6 @@ function renderPantry() {
     <div class="grid">${items.map(cardHTML).join('')}</div>
     ${items.length ? '<p class="hint">Tocca un prodotto per segnarlo: giallo se sta finendo, rosso se è finito.</p>' : `<div class="empty">${ch('thinking', 'search', 110)}<b>Nessun prodotto trovato</b></div>`}`;
 
-  const qi = $('#q');
-  if (qi) {
-    qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; render(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
-    if (!S.q) qi.focus();
-  }
   $('#addProd').onclick = () => openNewProduct();
   view.querySelectorAll('.pill').forEach(c => c.onclick = () => { S.filter = c.dataset.f; render(); });
   view.querySelectorAll('.pcard').forEach(el => {
@@ -888,8 +947,8 @@ document.querySelectorAll('.tab').forEach(b => {
 });
 $('#searchBtn').innerHTML = icon('search');
 $('#searchBtn').onclick = () => {
-  S.searchOpen = !S.searchOpen; if (!S.searchOpen) S.q = '';
-  showPantry();
+  S.searchFocus = true;
+  if (S.tab !== 'list') setTab('list'); else render();
 };
 $('#avatar').onclick = () => (typeof openProfileMenu === 'function' ? openProfileMenu() : openSettings());
 $('#today').textContent = (() => { const s = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1); })();
@@ -908,6 +967,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   render();
   if (typeof Sync !== 'undefined') Sync.started();
   if (typeof Chat !== 'undefined') { Chat.init(); setTimeout(Chat.announce, 1200); }
+  if (typeof Tour !== 'undefined') Tour.auto();
   if (typeof checkNotifications === 'function') setTimeout(checkNotifications, 1500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && typeof checkNotifications === 'function') checkNotifications(); });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
