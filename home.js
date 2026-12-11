@@ -80,7 +80,8 @@ function homeHTML() {
         <span class="hl">${buy ? `${plural(buy, 'cosa', 'cose')} da comprare` : 'Lista vuota'}</span>
         ${buy && est ? `<span class="vmeta">circa ${eur(est)}</span>` : ''}
       </span>${icon('chev', 'class="hchev"')}</button>
-    </div>`;
+    </div>
+    ${typeof Tour !== 'undefined' ? Tour.footHTML() : ''}`;
 }
 
 function bindHome() {
@@ -89,7 +90,7 @@ function bindHome() {
   view.querySelectorAll('.hgroup').forEach(g => { if (!g.querySelector('.hcard')) g.remove(); });
   view.querySelectorAll('[data-go]').forEach(b => b.onclick = () => setTab(b.dataset.go));
   view.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { S.shopView = b.dataset.shop; setTab('list'); });
-
+  if (typeof Tour !== 'undefined') Tour.bindFoot();
 }
 
 // chi deve fare una faccenda
