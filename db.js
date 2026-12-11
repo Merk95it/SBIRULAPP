@@ -15,11 +15,12 @@
 //  fixed    { id, title, amount, category, day, paidBy, split, lastMonth }
 //  budgets  { id: categoria, amount }
 //  docs     { id, folder, title, name, type, data (Blob), size, date, tag, amount }  documenti in cartelle
+//  cards    { id, shop, number, code: bar|qr|none, tint, photo, codePhoto, owner, notes }  carte fedeltà
 //  settings { id, ... }   impostazioni condivise (es. 'waste' = calendario raccolta)
 const DB = (() => {
   const NAME = 'sbirulapp';
-  const VERSION = 8;
-  const STORES = ['items', 'products', 'extras', 'trips', 'cart', 'recipes', 'plan', 'profiles', 'events', 'chores', 'expenses', 'fixed', 'budgets', 'settings', 'notes', 'messages', 'receipts', 'todos', 'docs'];
+  const VERSION = 9;
+  const STORES = ['items', 'products', 'extras', 'trips', 'cart', 'recipes', 'plan', 'profiles', 'events', 'chores', 'expenses', 'fixed', 'budgets', 'settings', 'notes', 'messages', 'receipts', 'todos', 'docs', 'cards'];
   let dbp;
 
   function open() {

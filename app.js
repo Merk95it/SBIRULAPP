@@ -75,7 +75,7 @@ const ch = (mood, prop, size, label) => Cheddy({ mood, prop, size, label: label 
 
 // ---------- Dati ----------
 async function load() {
-  const [items, products, extras, cart, trips, recipes, plan, profiles, events, chores, expenses, fixed, budgets, settings, notes, messages, receipts, todos, docs] = await Promise.all(DB.stores.map(s => DB.all(s)));
+  const [items, products, extras, cart, trips, recipes, plan, profiles, events, chores, expenses, fixed, budgets, settings, notes, messages, receipts, todos, docs, cards] = await Promise.all(DB.stores.map(s => DB.all(s)));
   S.events = events; S.chores = chores; S.expenses = expenses.sort((a, b) => b.date.localeCompare(a.date)); S.fixed = fixed;
   S.budgets = Object.fromEntries(budgets.map(b => [b.id, b.amount]));
   S.notes = notes || [];
@@ -83,6 +83,7 @@ async function load() {
   S.receipts = receipts || [];
   S.todos = todos || [];
   S.docs = docs || [];
+  S.cards = cards || [];
   S.settings = Object.fromEntries((settings || []).map(x => [x.id, x]));
   S.recipes = recipes.sort((a, b) => a.name.localeCompare(b.name, 'it'));
   S.plan = Object.fromEntries(plan.map(p => [p.id, p]));
@@ -158,15 +159,15 @@ async function compressPhoto(file, max = 800) {
 }
 
 function bindPhotoPicker(root) {
-  const pick = root.querySelector('.photo-pick');
-  if (!pick) return;
-  const input = pick.querySelector('input');
-  input.addEventListener('change', async () => {
-    const f = input.files && input.files[0];
-    if (!f) return;
-    const data = await compressPhoto(f);
-    pick.dataset.photo = data;
-    pick.querySelector('.pp-inner').innerHTML = `<img src="${data}" alt="">`;
+  root.querySelectorAll('.photo-pick').forEach(pick => {
+    const input = pick.querySelector('input');
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      const data = await compressPhoto(f);
+      pick.dataset.photo = data;
+      pick.querySelector('.pp-inner').innerHTML = `<img src="${data}" alt="">`;
+    });
   });
 }
 const photoPickerHTML = (photo, label = 'Scatta o scegli una foto') => `
@@ -706,6 +707,7 @@ function renderList() {
       <input class="field-in" id="extra" placeholder="Aggiungi al volo, es. candeline">
       <button class="btn dark" id="addExtra" aria-label="Aggiungi">${icon('plus')}</button>
     </div>
+    ${typeof cardsStripHTML === 'function' ? cardsStripHTML() : ''}
     ${!list.length && !S.extras.length ? `<div class="empty"><b>La lista è vuota</b><span>Segna in dispensa cosa sta finendo e comparirà qui.</span></div>` : ''}
     ${groups.map(([id, name]) => `<div class="sub">${name}</div>${list.filter(i => i.category === id).map(listRowHTML).join('')}`).join('')}
     ${S.extras.length ? `<div class="sub">Altro da prendere</div>${S.extras.map(e => `
@@ -756,6 +758,7 @@ function renderList() {
   });
   const co = $('#checkout');
   if (co) co.onclick = checkout;
+  if (typeof bindCardsStrip === 'function') bindCardsStrip(view);
 }
 
 function listRowHTML(item) {
