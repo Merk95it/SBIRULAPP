@@ -206,8 +206,8 @@ function openProfileMenu() {
     <div class="sub">${ps.length === 1 ? 'In casa' : `In casa siete in ${ps.length}`}</div>
     ${ps.map(p => `<button class="variant pm-row" data-edit="${p.id}"><div class="pm-av">${avatarHTML(p, 52)}</div><div><div class="vname">${esc(p.name)}${p.id === myId ? '<span class="best" style="background:var(--viola);color:var(--ink)">tu</span>' : ''}</div><div class="vmeta">Nome, foto${ps.length > 1 ? ' o togli dalla casa' : ''}</div></div>${icon('edit')}</button>`).join('')}
     <button class="btn line block" id="pm-add" style="margin-bottom:6px">${icon('plus')} Aggiungi persona</button>
-    ${typeof Sync !== 'undefined' ? `<div class="sub">Casa condivisa</div>
-    <button class="variant pm-row" id="pm-sync"><div class="pm-av" style="display:grid;place-items:center">${icon('sync', 'style="width:26px;height:26px"')}</div><div><div class="vname">${Sync.active() ? 'Sincronizzata con la casa' : 'Collega gli altri telefoni'}</div><div class="vmeta">${esc(Sync.status().text)}</div></div>${icon('chev')}</button>` : ''}
+    ${typeof Sync !== 'undefined' && Sync.hasHouse() ? `<div class="sub">${esc(Sync.houseName())}</div>
+    <button class="variant pm-row" id="pm-sync"><div class="pm-av" style="display:grid;place-items:center">${icon('sync', 'style="width:26px;height:26px"')}</div><div><div class="vname">Condividi la casa</div><div class="vmeta">QR code o link per far entrare i familiari · ${esc(Sync.status().text)}</div></div>${icon('chev')}</button>` : ''}
     <div class="sub">Aspetto</div>
     <div class="seg" id="themeSeg">${THEMES.map(([k, l]) => `<button type="button" data-s="${k}" class="${themePref() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="sub">Sezioni visibili su questo telefono</div>
@@ -221,6 +221,9 @@ function openProfileMenu() {
       ${NOTIFY.map(([k, t, d]) => `<label class="toggle"><span><b>${t}</b><span class="vmeta">${d}</span></span><input type="checkbox" data-n="${k}" ${prefs[k] ? 'checked' : ''}><i></i></label>`).join('')}
     </div>
     <p class="vmeta" style="margin:-4px 6px 12px">${perm === 'granted' ? 'Notifiche del telefono attive.' : perm === 'denied' ? 'Le notifiche sono bloccate nelle impostazioni dell’iPhone: le vedrai dentro l’app.' : 'Arrivano quando apri l’app. Sull’iPhone servono l’app installata nella schermata Home e il tuo permesso.'} Ad app chiusa non arrivano ancora.</p>
+    ${typeof Auth !== 'undefined' && Auth.user() ? `<div class="sub">Account</div>
+    <div class="card" style="padding:12px 16px"><div class="vname">@${esc(Auth.username())}</div><div class="vmeta">${esc(Auth.email())}</div>
+      <button class="btn line block" id="pm-logout" style="margin-top:10px">Esci dall’account</button></div>` : ''}
     <button class="btn line block" id="pm-settings">${icon('gear')} Backup e dati di prova</button>
     <button class="btn dark block" id="pm-close" style="margin-top:10px">Fatto</button>
   `, sh => {
@@ -234,7 +237,8 @@ function openProfileMenu() {
       }
     });
     sh.querySelector('#pm-settings').onclick = openSettings;
-    const ps2 = sh.querySelector('#pm-sync'); if (ps2) ps2.onclick = openSyncSheet;
+    const ps2 = sh.querySelector('#pm-sync'); if (ps2) ps2.onclick = openShareSheet;
+    const lo = sh.querySelector('#pm-logout'); if (lo) lo.onclick = () => Gate.logout(true);
     segBind(sh.querySelector('#themeSeg'), setTheme);
     sh.querySelectorAll('[data-sec]').forEach(box => box.onchange = () => {
       setSection(box.dataset.sec, box.checked);
