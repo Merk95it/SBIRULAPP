@@ -2,7 +2,8 @@
 // Usa le funzioni e lo stato definiti in app.js (S, DB, shot, icon, ch, openSheet, ...).
 'use strict';
 
-const MEALS = [['pranzo', 'Pranzo'], ['cena', 'Cena']];
+const MEALS = [['colazione', 'Colazione'], ['spuntino', 'Spuntino'], ['pranzo', 'Pranzo'], ['merenda', 'Merenda'], ['cena', 'Cena']];
+const MAIN_MEALS = ['pranzo', 'cena']; // sempre visibili; gli altri compaiono quando c'è qualcosa in programma
 const TAGS = [['vegetariana', 'Vegetariana'], ['vegana', 'Vegana'], ['senzaglutine', 'Senza glutine'], ['senzalattosio', 'Senza lattosio'], ['leggera', 'Leggera']];
 const TAG = Object.fromEntries(TAGS);
 // una preferenza di dieta è rispettata da una ricetta con almeno uno di questi tag
@@ -63,6 +64,17 @@ async function firstRunRecipes() {
 
 // ---------- Utilità ----------
 const recipeById = id => S.recipes.find(r => r.id === id);
+// Piano: "giorno|pasto" è il pasto di tutti (insieme), "giorno|pasto|persona" è il piatto diverso di una persona.
+// "slot" = "pasto" oppure "pasto|persona".
+const slotMeal = slot => String(slot).split('|')[0];
+const slotWho = slot => String(slot).split('|')[1] || null;
+const mealLabel = m => (MEALS.find(x => x[0] === m) || [m, m])[1];
+const personName = id => (S.profiles.find(p => p.id === id) || {}).name || '';
+const slotLabel = slot => mealLabel(slotMeal(slot)) + (slotWho(slot) ? ` di ${personName(slotWho(slot))}` : '');
+const planRecipe = (day, slot) => { const e = S.plan[`${day}|${slot}`]; return e ? recipeById(e.recipeId) : null; };
+// cosa mangia una persona: il suo piatto se il pasto è diviso, altrimenti quello di tutti
+function mealFor(day, meal, pid) { return (pid && planRecipe(day, `${meal}|${pid}`)) || planRecipe(day, meal); }
+const mealsOfDay = day => MEALS.filter(([m]) => MAIN_MEALS.includes(m) || Object.keys(S.plan).some(k => k.startsWith(`${day}|${m}`) && recipeById(S.plan[k].recipeId)));
 function itemFor(ing) {
   if (ing.itemId) { const i = S.items.find(x => x.id === ing.itemId); if (i) return i; }
   const n = ing.name.trim().toLowerCase();
@@ -100,14 +112,22 @@ const tagPills = tags => (tags || []).map(t => `<span class="mini">${esc(TAG[t] 
 // ---------- Schermata ----------
 function renderRecipes() {
   if (!S.day) S.day = ymd(new Date());
+  if (!S.dietWho || (S.dietWho !== 'all' && !S.profiles.some(p => p.id === S.dietWho))) S.dietWho = 'all';
   const today = ymd(new Date());
   const week = weekOf(S.day);
-  const dayPlan = MEALS.map(([m, label]) => ({ m, label, entry: S.plan[`${S.day}|${m}`] }));
-  const dayKcal = dayPlan.reduce((s, x) => s + ((x.entry && recipeById(x.entry.recipeId)) || { kcal: 0 }).kcal, 0);
-  const upcoming = Object.values(S.plan).filter(p => p.date >= today && p.date <= week[6] && recipeById(p.recipeId));
-  const tonight = S.recipes.map(r => ({ r, a: availability(r) })).filter(x => x.a.known)
+  const many = S.profiles.length > 1;
+  const who = S.dietWho === 'all' ? null : S.dietWho;
+  const meals = mealsOfDay(S.day);
+  const hidden = MEALS.filter(([m]) => !meals.some(x => x[0] === m));
+  const upcoming = Object.values(S.plan).filter(p => p.date >= today && p.date <= week[6] && recipeById(p.recipeId) && !p.who);
+  const cook = S.recipes.filter(r => !r.diet);
+  const dietMeals = S.recipes.filter(r => r.diet);
+  if (!dietMeals.length) S.rView = 'recipes';
+  const shown = S.rView === 'diet' ? dietMeals : cook;
+  const tonight = cook.map(r => ({ r, a: availability(r) })).filter(x => x.a.known)
     .sort((a, b) => (a.a.missing - b.a.missing) || (b.a.have - a.a.have)).slice(0, 3);
   const d = fromYmd(S.day);
+  const profs = who ? S.profiles.filter(p => p.id === who) : S.profiles;
 
   view.innerHTML = `
     <section class="hero rosso">
@@ -117,81 +137,131 @@ function renderRecipes() {
       </div>
       ${ch('happy', 'chef', 150)}
     </section>
+    ${many ? `<div class="pills" id="dietWho"><button class="pill ${who ? '' : 'active'}" data-who="all">Tutti</button>${S.profiles.map(p => `<button class="pill ${who === p.id ? 'active' : ''}" data-who="${p.id}">${esc(p.name)}</button>`).join('')}</div>` : ''}
     <div class="days">
-      ${week.map(ds => { const x = fromYmd(ds); const has = MEALS.some(([m]) => S.plan[`${ds}|${m}`]);
+      ${week.map(ds => { const x = fromYmd(ds); const has = Object.keys(S.plan).some(k => k.startsWith(ds + '|') && (!who || !S.plan[k].who || S.plan[k].who === who));
         return `<button class="day ${ds === S.day ? 'active' : ''} ${ds < today ? 'past' : ''}" data-d="${ds}"><i class="${has ? 'on' : ''}"></i><span>${WEEKDAYS[x.getDay()]}</span><b>${x.getDate()}</b></button>`; }).join('')}
     </div>
     <div class="weeknav"><button class="btn sm line" data-w="-7">Settimana prima</button><button class="btn sm line" data-w="0">Oggi</button><button class="btn sm line" data-w="7">Settimana dopo</button></div>
-    <h2 class="sec">${S.day === today ? 'Oggi' : d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</h2>
-    <div class="meals">
-      ${dayPlan.map(({ m, label, entry }, i) => { const r = entry && recipeById(entry.recipeId);
-        if (!r) return `<button class="meal empty ${i ? 't-azzurro' : 't-arancio'}" data-meal="${m}"><span class="mini">${label}</span><b>Cosa mangiamo?</b><span class="addc">${icon('plus')}</span></button>`;
-        const a = availability(r);
-        return `<button class="meal ${i ? 't-azzurro' : 't-arancio'}" data-meal="${m}" data-r="${r.id}">
-          <span class="mini">${label}</span><b>${esc(r.name)}</b>
-          <span class="minfo">${icon('clock')} ${r.minutes} min · ${r.kcal} kcal</span>
-          <span class="minfo">${a.missing ? `<i class="dot out"></i>${plural(a.missing, 'ingrediente finito', 'ingredienti finiti')}` : `<i class="dot"></i>In dispensa c’è quasi tutto`}</span>
-        </button>`; }).join('')}
-    </div>
-    ${S.profiles.length ? `<div class="diet">${S.profiles.map(p => { const pct = p.kcal ? Math.min(100, Math.round(dayKcal / p.kcal * 100)) : 0;
-      const warn = dayPlan.filter(x => x.entry && recipeById(x.entry.recipeId) && fitsProfile(recipeById(x.entry.recipeId), p).length).length;
+    <h2 class="sec">${S.day === today ? 'Oggi' : d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}${who ? ` <span class="vmeta">· ${esc(personName(who))}</span>` : ''}</h2>
+    <div class="meals">${meals.map(([m, label], i) => mealCardHTML(S.day, m, label, i % 2 ? 't-azzurro' : 't-arancio', who)).join('')}</div>
+    ${hidden.length ? `<div class="addmeals">${hidden.map(([m, l]) => `<button class="btn sm line" data-addmeal="${m}">${icon('plus')} ${l}</button>`).join('')}</div>` : ''}
+    ${profs.length ? `<div class="diet ${profs.length === 1 ? 'one' : ''}">${profs.map(p => {
+      const rs = meals.map(([m]) => mealFor(S.day, m, p.id)).filter(Boolean);
+      const kcal = rs.reduce((t, r) => t + (r.kcal || 0), 0);
+      const pct = p.kcal ? Math.min(100, Math.round(kcal / p.kcal * 100)) : 0;
+      const warn = rs.filter(r => fitsProfile(r, p).length).length;
       return `<button class="dcard" data-prof="${p.id}"><div class="dtop"><b>${esc(p.name)}</b>${icon('edit')}</div>
         <div class="bar"><i style="width:${pct}%"></i></div>
-        <div class="vmeta">${dayKcal} di ${p.kcal} kcal tra pranzo e cena${(p.prefs || []).length ? ' · ' + p.prefs.map(x => TAG[x]).join(', ') : ''}</div>
+        <div class="vmeta">${kcal} di ${p.kcal} kcal nei pasti del giorno${(p.prefs || []).length ? ' · ' + p.prefs.map(x => TAG[x]).join(', ') : ''}</div>
         ${warn ? `<div class="warn">${plural(warn, 'pasto non adatto', 'pasti non adatti')} alla sua dieta</div>` : ''}</button>`; }).join('')}</div>` : ''}
     <button class="btn dark block" id="prepShop" style="margin-top:14px">${icon('bag')} Prepara la spesa della settimana</button>
+    <button class="btn line block" id="dietPdf" style="margin-top:8px">${icon('book')} Incolla la dieta dal PDF</button>
     ${tonight.length ? `<h2 class="sec">Cosa cucino stasera?</h2><div class="hlist">${tonight.map(({ r, a }) => `
       <button class="rmini" data-open="${r.id}">${recipeShot(r)}<div><b>${esc(r.name)}</b><span class="vmeta">${availText(a)}</span></div></button>`).join('')}</div>` : ''}
     <h2 class="sec rowsec"><span>Ricettario</span><span class="rowbtns"><button class="btn sm line" id="linkRecipe">${icon('plus')} Da link</button><button class="btn sm dark" id="newRecipe">${icon('plus')} Nuova</button></span></h2>
-    ${S.recipes.length ? `<div class="grid">${S.recipes.map(r => { const a = availability(r); return `
+    ${dietMeals.length ? `<div class="pills" id="rView"><button class="pill ${S.rView !== 'diet' ? 'active' : ''}" data-v="recipes">Ricette<span class="n">${cook.length}</span></button><button class="pill ${S.rView === 'diet' ? 'active' : ''}" data-v="diet">Pasti della dieta<span class="n">${dietMeals.length}</span></button></div>` : ''}
+    ${shown.length ? `<div class="grid">${shown.map(r => { const a = availability(r); return `
       <button class="pcard rcard" data-open="${r.id}">
         ${recipeShot(r)}
-        <span class="tag">${icon('clock', 'style="width:14px;height:14px"')}${r.minutes} min</span>
+        ${r.minutes ? `<span class="tag">${icon('clock', 'style="width:14px;height:14px"')}${r.minutes} min</span>` : ''}
         <div class="pname">${esc(r.name)}${typeof noteBadge === 'function' ? noteBadge('recipe', r.id) : ''}</div>
-        <div class="pmeta">${r.kcal} kcal · ${availText(a)}</div>
+        <div class="pmeta">${r.kcal ? `${r.kcal} kcal · ` : r.diet ? `${mealLabel(r.meal || '')} · ` : ''}${availText(a)}</div>
         <div class="tags">${tagPills(r.tags)}</div>
       </button>`; }).join('')}</div>` : `<div class="empty">${ch('thinking', 'note', 110)}<b>Ancora nessuna ricetta</b><span>Aggiungi la prima con “Nuova”.</span></div>`}`;
 
   view.querySelectorAll('.day').forEach(b => b.onclick = () => { S.day = b.dataset.d; renderRecipes(); });
   view.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const n = Number(b.dataset.w); S.day = n ? ymd(addDays(fromYmd(S.day), n)) : today; renderRecipes(); });
-  view.querySelectorAll('.meal').forEach(b => b.onclick = () => b.dataset.r ? openMeal(S.day, b.dataset.meal) : pickRecipe(S.day, b.dataset.meal));
+  view.querySelectorAll('[data-who]').forEach(b => b.onclick = () => { S.dietWho = b.dataset.who; renderRecipes(); });
+  view.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.rView = b.dataset.v; renderRecipes(); });
+  view.querySelectorAll('[data-slot]').forEach(b => b.onclick = ev => {
+    const sp = ev.target.closest('[data-split]');
+    if (sp) { ev.stopPropagation(); return splitMeal(S.day, sp.dataset.split); }
+    const slot = b.dataset.slot;
+    S.plan[`${S.day}|${slot}`] ? openMeal(S.day, slot) : pickRecipe(S.day, slot);
+  });
+  view.querySelectorAll('[data-addmeal]').forEach(b => b.onclick = () => pickRecipe(S.day, who ? `${b.dataset.addmeal}|${who}` : b.dataset.addmeal));
   view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openRecipe(b.dataset.open));
   view.querySelectorAll('[data-prof]').forEach(b => b.onclick = () => openProfile(b.dataset.prof));
   $('#newRecipe').onclick = () => openRecipeForm();
   $('#linkRecipe').onclick = () => openRecipeImport();
   $('#prepShop').onclick = () => prepareShopping(today, week[6]);
+  $('#dietPdf').onclick = () => openDietImport();
+}
+
+// Una card per pasto. Con "Tutti": un piatto unico (insieme) oppure le righe di ciascuno se il pasto è diviso.
+// Con una persona scelta: solo il suo piatto.
+function mealCardHTML(day, m, label, tint, who) {
+  const many = S.profiles.length > 1;
+  const info = r => r.diet
+    ? `<span class="minfo">${plural(r.ingredients.length, 'alimento', 'alimenti')} della dieta${r.kcal ? ` · ${r.kcal} kcal` : ''}</span>`
+    : `<span class="minfo">${icon('clock')} ${r.minutes} min${r.kcal ? ` · ${r.kcal} kcal` : ''}</span>`;
+  const filled = (r, tag, slot, extra = '') => { const a = availability(r);
+    return `<button class="meal ${tint}" data-slot="${slot}">
+      <span class="mini">${tag}</span><b>${esc(r.name)}</b>${info(r)}
+      ${r.diet ? '' : `<span class="minfo">${a.missing ? `<i class="dot out"></i>${plural(a.missing, 'ingrediente finito', 'ingredienti finiti')}` : `<i class="dot"></i>In dispensa c’è quasi tutto`}</span>`}${extra}
+    </button>`; };
+  const empty = (tag, q, slot) => `<button class="meal empty ${tint}" data-slot="${slot}"><span class="mini">${tag}</span><b>${q}</b><span class="addc">${icon('plus')}</span></button>`;
+  const shared = planRecipe(day, m);
+  if (who) {
+    const own = planRecipe(day, `${m}|${who}`);
+    const r = own || shared;
+    if (!r) return empty(label, `Cosa mangia ${esc(personName(who))}?`, `${m}|${who}`);
+    return filled(r, `${label}${many ? (own ? ` · solo ${esc(personName(who))}` : ' · insieme') : ''}`, own ? `${m}|${who}` : m);
+  }
+  const split = many && S.profiles.some(p => planRecipe(day, `${m}|${p.id}`));
+  if (split) {
+    return `<div class="meal split ${tint}"><span class="mini">${label} · diviso</span>
+      ${S.profiles.map(p => { const own = planRecipe(day, `${m}|${p.id}`); const r = own || shared;
+        return `<button class="mrow" data-slot="${own || !shared ? `${m}|${p.id}` : m}"><span class="who">${esc(p.name)}</span><b>${r ? esc(r.name) : 'Da scegliere'}</b></button>`; }).join('')}
+    </div>`;
+  }
+  if (!shared) return empty(label, 'Cosa mangiamo?', m);
+  return filled(shared, `${label}${many ? ' · insieme' : ''}`, m, many ? `<span class="splitbtn" data-split="${m}">Dividi</span>` : '');
+}
+
+// "Dividi": una persona mangia una cosa diversa dagli altri
+function splitMeal(day, m) {
+  openSheet(`
+    <div class="sheet-head"><div><h3>${mealLabel(m)} diviso</h3><p class="lead">Chi mangia una cosa diversa? Gli altri restano con il piatto di tutti.</p></div>${ch('thinking', 'note', 90)}</div>
+    <div class="checks">${S.profiles.map(p => `<button class="variant" data-p="${p.id}"><div><div class="vname">${esc(p.name)}</div><div class="vmeta">${planRecipe(day, `${m}|${p.id}`) ? esc(planRecipe(day, `${m}|${p.id}`).name) : 'Scegli il suo piatto'}</div></div><span class="btn sm dark">Scegli</span></button>`).join('')}</div>
+  `, sh => sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => pickRecipe(day, `${m}|${b.dataset.p}`)));
 }
 
 // ---------- Piano pasti ----------
-function pickRecipe(day, meal) {
-  const label = MEALS.find(m => m[0] === meal)[1];
+function pickRecipe(day, slot) {
+  const label = slotLabel(slot);
   const dlabel = fromYmd(day).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' });
-  const ranked = S.recipes.map(r => ({ r, a: availability(r) })).sort((x, y) => x.a.missing - y.a.missing || x.r.name.localeCompare(y.r.name, 'it'));
+  // prima i pasti della dieta pensati per questo pasto, poi le ricette
+  const fit = r => r.diet ? (r.meal === slotMeal(slot) ? 0 : 2) : 1;
+  const ranked = S.recipes.map(r => ({ r, a: availability(r) })).sort((x, y) => fit(x.r) - fit(y.r) || x.a.missing - y.a.missing || x.r.name.localeCompare(y.r.name, 'it'));
   openSheet(`
     <div class="sheet-head"><div><h3>${label}</h3><p class="lead">${dlabel}: scegli una ricetta.</p></div>${ch('thinking', 'note', 90)}</div>
     ${ranked.map(({ r, a }) => { const warns = S.profiles.filter(p => fitsProfile(r, p).length).map(p => p.name);
       return `<div class="variant" data-pick="${r.id}">${recipeShot(r)}
-      <div><div class="vname">${esc(r.name)}</div><div class="vmeta">${r.minutes} min · ${r.kcal} kcal · ${availText(a)}${warns.length ? ` · non adatta a ${esc(warns.join(' e '))}` : ''}</div></div>
+      <div><div class="vname">${esc(r.name)}</div><div class="vmeta">${r.diet ? `pasto della dieta · ${mealLabel(r.meal || '').toLowerCase()}` : `${r.minutes} min · ${r.kcal} kcal`} · ${availText(a)}${warns.length ? ` · non adatta a ${esc(warns.join(' e '))}` : ''}</div></div>
       <button class="btn sm dark">Scegli</button></div>`; }).join('') || '<p class="lead">Prima aggiungi una ricetta.</p>'}
     <button class="btn line block" id="pk-new" style="margin-top:6px">${icon('plus')} Nuova ricetta</button>
   `, sh => {
     sh.querySelectorAll('[data-pick]').forEach(el => el.onclick = async () => {
-      const e = { id: `${day}|${meal}`, date: day, meal, recipeId: el.dataset.pick };
+      const e = { id: `${day}|${slot}`, date: day, meal: slotMeal(slot), recipeId: el.dataset.pick };
+      if (slotWho(slot)) e.who = slotWho(slot);
       await DB.put('plan', e); S.plan[e.id] = e; closeSheet(); render();
       toast(`${recipeById(e.recipeId).name} in programma`, 'excited');
     });
-    sh.querySelector('#pk-new').onclick = () => openRecipeForm(null, { day, meal });
+    sh.querySelector('#pk-new').onclick = () => openRecipeForm(null, { day, meal: slot });
   });
 }
 
-function openMeal(day, meal) {
-  const e = S.plan[`${day}|${meal}`];
-  openRecipe(e.recipeId, { day, meal });
+function openMeal(day, slot) {
+  const e = S.plan[`${day}|${slot}`];
+  if (e) openRecipe(e.recipeId, { day, meal: slot });
 }
 
 // "Prepara la spesa": raccoglie gli ingredienti dei pasti in programma, segna cosa c'è già
 async function prepareShopping(from, to) {
-  const entries = Object.values(S.plan).filter(p => p.date >= from && p.date <= to && recipeById(p.recipeId)).sort((a, b) => a.id.localeCompare(b.id));
+  const nobody = p => !p.who && S.profiles.length > 1 && S.profiles.every(x => S.plan[`${p.date}|${p.meal}|${x.id}`]);
+  const entries = Object.values(S.plan).filter(p => p.date >= from && p.date <= to && recipeById(p.recipeId) && !nobody(p)).sort((a, b) => a.id.localeCompare(b.id));
   if (!entries.length) return toast('Nessun pasto in programma da oggi a domenica', 'thinking');
   const map = new Map();
   for (const e of entries) for (const g of recipeById(e.recipeId).ingredients) {
@@ -238,7 +308,7 @@ function openRecipe(id, ctx = null) {
     const warns = S.profiles.map(p => ({ p, bad: fitsProfile(r, p) })).filter(x => x.bad.length);
     openSheet(`
       ${r.photo ? recipeShot(r, 'detail-shot') : ''}
-      ${ctx ? `<span class="mini" style="margin-bottom:6px">${MEALS.find(m => m[0] === ctx.meal)[1]} di ${fromYmd(ctx.day).toLocaleDateString('it-IT', { weekday: 'long' })}</span>` : ''}
+      ${ctx ? `<span class="mini" style="margin-bottom:6px">${esc(slotLabel(ctx.meal))}, ${fromYmd(ctx.day).toLocaleDateString('it-IT', { weekday: 'long' })}</span>` : ''}
       <h3>${esc(r.name)}</h3>
       <div class="facts"><span>${icon('clock')} ${r.minutes} min</span><span>${icon('flame')} ${r.kcal} kcal</span>
         <span class="stepper">${icon('users')}<button data-s="-1" aria-label="Meno porzioni">−</button><b>${servings}</b><button data-s="1" aria-label="Più porzioni">+</button></span></div>
@@ -335,11 +405,12 @@ function openRecipeForm(r = null, planCtx = null) {
         tags: [...tags],
         ingredients: ings.filter(g => g.name.trim()).map(g => ({ name: g.name.trim(), qty: g.qty.trim(), itemId: g.itemId || (S.items.find(i => i.name.toLowerCase() === g.name.trim().toLowerCase()) || {}).id || null })),
         steps: sh.querySelector('#r-steps').value.trim(),
-        ...(r && r.source ? { source: r.source, site: r.site || '' } : {})
+        ...(r && r.source ? { source: r.source, site: r.site || '' } : {}),
+        ...(r && r.diet ? { diet: true, meal: r.meal || '', sig: r.sig || '' } : {})
       };
       await DB.put('recipes', rec);
       S.recipes = [...S.recipes.filter(x => x.id !== rec.id), rec].sort((a, b) => a.name.localeCompare(b.name, 'it'));
-      if (planCtx) { const e = { id: `${planCtx.day}|${planCtx.meal}`, date: planCtx.day, meal: planCtx.meal, recipeId: rec.id }; await DB.put('plan', e); S.plan[e.id] = e; }
+      if (planCtx) { const e = { id: `${planCtx.day}|${planCtx.meal}`, date: planCtx.day, meal: slotMeal(planCtx.meal), recipeId: rec.id }; if (slotWho(planCtx.meal)) e.who = slotWho(planCtx.meal); await DB.put('plan', e); S.plan[e.id] = e; }
       render(); openRecipe(rec.id); toast('Ricetta salvata', 'excited');
     };
   });
@@ -414,6 +485,175 @@ async function fetchRecipeFromLink(url) {
 }
 
 // ---------- Dieta ----------
+// ---------- Dieta dal PDF: lettura del testo incollato ----------
+// Riconosce giorni (Lunedì..., "Giorno 1") e pasti (Colazione, Spuntino, Pranzo, Merenda, Cena) e divide gli alimenti.
+const DIET_DAYS = [['lunedi', 0], ['lun', 0], ['martedi', 1], ['mar', 1], ['mercoledi', 2], ['mer', 2], ['giovedi', 3], ['gio', 3], ['venerdi', 4], ['ven', 4], ['sabato', 5], ['sab', 5], ['domenica', 6], ['dom', 6]];
+const DIET_MEALS = [
+  [/^(prima\s+)?colazion[ei]/, 'colazione'],
+  [/^(spuntino|merenda)\s+(del\s+)?(pomeriggio|pomeridian[oa])|^(meta|a\s+meta)\s+pomeriggio/, 'merenda'],
+  [/^merenda/, 'merenda'],
+  [/^(spuntino|snack)(\s+(di|del|a)?\s*(meta\s+)?mattin[ao]|\s+mattutino)?|^(meta|a\s+meta)\s+mattin[ao]/, 'spuntino'],
+  [/^pranz[oi]/, 'pranzo'],
+  [/^cen[ae]\b/, 'cena']
+];
+const dietNorm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/['’]/g, ' ');
+function dietDayOf(line) {
+  const n = dietNorm(line).replace(/^[\s\-–•*#>|]+/, '').trim();
+  let m = n.match(/^(?:(\d)\s*[°ºo^]?\s*giorno|giorno\s*(\d))\b/);
+  if (m) { const d = Number(m[1] || m[2]); if (d >= 1 && d <= 7) return { day: d - 1, rest: n.replace(m[0], '') }; }
+  for (const [w, d] of DIET_DAYS) {
+    const re = new RegExp(`^${w}${w.length <= 3 ? '\\.?' : ''}(?![a-z])`);
+    if (re.test(n)) { const rest = n.replace(re, '').replace(/^[\s:.\-–]+/, ''); if (w.length > 3 || rest.length < 2 || /^\d/.test(rest)) return { day: d, rest }; }
+  }
+  return null;
+}
+function dietMealOf(text) {
+  const n = dietNorm(text).replace(/^[\s\-–•*#>|]+/, '');
+  for (const [re, meal] of DIET_MEALS) {
+    const m = n.match(re);
+    if (m) {
+      // il resto della riga dopo l'intestazione (es. "Pranzo: pasta 80 g")
+      let cut = m[0].length;
+      const after = text.replace(/^[\s\-–•*#>|]+/, '').slice(cut);
+      const hm = after.match(/^\s*(?:\(?\s*(?:ore\s*)?\d{1,2}[:.]\d{2}\s*\)?)?\s*[:.\-–]?\s*/);
+      return { meal, rest: after.slice(hm ? hm[0].length : 0) };
+    }
+  }
+  return null;
+}
+const DIET_QTY = '(?:\\d+(?:[.,]\\d+)?|½|mezz[oa])\\s*(?:kg|g|gr|grammi|ml|l|cl|dl|cucchia(?:i|io|ini|ino)|tazz(?:a|e|ina|ine)|vasett[oi]|fett[ae]|pz|pezzi|porzion[ei]|bicchier[ei]|spicch(?:io|i))\\.?(?![a-zà-ù])';
+function dietItem(raw) {
+  const s = raw.replace(/^(?:[\-–•*·]+|o(?=\s))\s*/, '').replace(/\s+/g, ' ').trim().replace(/[.;:]+$/, '');
+  if (!s || s.length < 2) return null;
+  let m = s.match(/^(.+?)[\s,]+(q\.?\s?b\.?|a piacere|a volont[aà]|quanto basta)$/i);
+  if (m) return { name: m[1], qty: m[2] };
+  m = s.match(new RegExp(`^(${DIET_QTY})\\s+(?:di\\s+|d['’]\\s*)?(.+)$`, 'i'));
+  if (m) return { name: m[2], qty: m[1] };
+  m = s.match(new RegExp(`^(.+?)\\s*[:(]?\\s*(${DIET_QTY})\\s*\\)?\\s*(.*)$`, 'i'));
+  if (m && !/^\d/.test(m[1])) return { name: `${m[1]} ${m[3]}`.replace(/\s+/g, ' ').replace(/[\s:,(]+$/, '').trim(), qty: m[2] };
+  m = s.match(/^(\d+)\s+(.+)$/);
+  if (m) return { name: m[2], qty: m[1] };
+  m = s.match(/^(.+?)\s+(\d+)$/);
+  if (m) return { name: m[1], qty: m[2] };
+  return { name: s, qty: '' };
+}
+// separa gli alimenti di una riga: virgole, punti e virgola, "+", " e " tra due quantità
+function dietSplit(text) {
+  return text.split(/\s*(?:;|\+|,(?![\d])|\s•\s|\s-\s|\s–\s)\s*/).map(x => x.trim()).filter(Boolean);
+}
+function parseDietText(text) {
+  const days = {}; // day -> meal -> [items]
+  let day = null, meal = null, sawDay = false;
+  const add = (d, m, s) => {
+    for (const part of dietSplit(s)) {
+      const it = dietItem(part); if (!it) continue;
+      it.name = it.name.charAt(0).toUpperCase() + it.name.slice(1);
+      ((days[d] = days[d] || {})[m] = days[d][m] || []).push(it);
+    }
+  };
+  for (let line of String(text || '').replace(/\r/g, '').split('\n')) {
+    line = line.replace(/\t+/g, ' ').trim();
+    if (!line) continue;
+    const dd = dietDayOf(line);
+    if (dd) { day = dd.day; sawDay = true; meal = null; line = dd.rest ? line.slice(line.length - dd.rest.length) : ''; if (!line.trim()) continue; }
+    const mm = dietMealOf(line);
+    if (mm) { meal = mm.meal; if (mm.rest.trim()) add(sawDay ? day : 'all', meal, mm.rest); continue; }
+    if (meal && (sawDay ? day !== null : true)) add(sawDay ? day : 'all', meal, line);
+  }
+  // "Colazione: come lunedì" copia il pasto di quel giorno
+  for (const d of Object.keys(days)) for (const m of Object.keys(days[d])) {
+    const l = days[d][m];
+    if (l.length === 1 && /^come\s/i.test(l[0].name)) { const ref = dietDayOf(l[0].name.replace(/^come\s+(il\s+)?/i, '')); if (ref && days[ref.day] && days[ref.day][m]) days[d][m] = days[ref.day][m].map(x => ({ ...x })); }
+  }
+  return { days, perDay: sawDay };
+}
+
+// pasto della dieta → ricetta "leggera" (solo alimenti), riusata se uguale
+const dietSig = (meal, items) => meal + '#' + items.map(g => `${g.name.toLowerCase()}:${String(g.qty).toLowerCase()}`).join('|');
+function dietName(items) {
+  const names = items.map((g, i) => i ? g.name.charAt(0).toLowerCase() + g.name.slice(1) : g.name);
+  return names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : '');
+}
+
+function openDietImport() {
+  const myId = typeof meId === 'function' ? meId() : null;
+  let forWho = S.profiles.length > 1 ? (S.profiles.some(p => p.id === myId) ? myId : 'insieme') : 'insieme';
+  let from = 'this', weeks = 1, parsed = { days: {}, perDay: false };
+  const DN = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+  openSheet(`
+    <div class="sheet-head"><div><h3>Dieta dal PDF</h3><p class="lead">Apri il PDF della dieta, tieni premuto sul testo, “Seleziona tutto”, Copia e incolla qui. Ogni pasto diventa una ricetta e va nel piano.</p></div>${ch('thinking', 'note', 90)}</div>
+    <label class="f"><span>Testo della dieta</span><textarea id="di-text" rows="8" placeholder="LUNEDÌ&#10;Colazione: latte 200 ml, fette biscottate 30 g&#10;Pranzo: pasta integrale 80 g, verdure a piacere&#10;Cena: pollo 150 g, pane 50 g"></textarea></label>
+    <button class="btn line block" id="di-paste" style="margin-bottom:12px">Incolla</button>
+    ${S.profiles.length > 1 ? `<span class="f"><span>Di chi è questa dieta</span></span>
+    <div class="pills wrap" id="di-who"><button class="pill" data-w="insieme">Di tutti, insieme</button>${S.profiles.map(p => `<button class="pill" data-w="${p.id}">${esc(p.name)}</button>`).join('')}</div>` : ''}
+    <span class="f"><span>Da quando</span></span>
+    <div class="pills wrap" id="di-from"><button class="pill" data-f="this">Questa settimana</button><button class="pill" data-f="next">Dalla prossima</button></div>
+    <span class="f"><span>Per quante settimane</span></span>
+    <div class="pills wrap" id="di-weeks">${[1, 2, 4].map(n => `<button class="pill" data-n="${n}">${n === 1 ? '1 settimana' : n + ' settimane'}</button>`).join('')}</div>
+    <div id="di-prev" class="diprev"></div>
+    <div class="actions"><button class="btn line" id="di-cancel">Annulla</button><button class="btn dark" id="di-ok" disabled>Compila la dieta</button></div>
+  `, sh => {
+    const ta = sh.querySelector('#di-text'), prev = sh.querySelector('#di-prev'), ok = sh.querySelector('#di-ok');
+    const pills = () => {
+      sh.querySelectorAll('#di-who .pill').forEach(b => b.classList.toggle('active', b.dataset.w === forWho));
+      sh.querySelectorAll('#di-from .pill').forEach(b => b.classList.toggle('active', b.dataset.f === from));
+      sh.querySelectorAll('#di-weeks .pill').forEach(b => b.classList.toggle('active', Number(b.dataset.n) === weeks));
+    };
+    const show = () => {
+      parsed = parseDietText(ta.value);
+      const keys = Object.keys(parsed.days);
+      const n = keys.reduce((t, k) => t + Object.keys(parsed.days[k]).length, 0);
+      ok.disabled = !n;
+      if (!ta.value.trim()) { prev.innerHTML = ''; return; }
+      if (!n) { prev.innerHTML = `<div class="warn">Non trovo i pasti. Servono le parole Colazione, Spuntino, Pranzo, Merenda o Cena, e i giorni scritti come “Lunedì” o “Giorno 1”. Se il PDF è una tabella, copia un giorno alla volta.</div>`; return; }
+      const order = parsed.perDay ? keys.map(Number).sort((a, b) => a - b) : ['all'];
+      prev.innerHTML = `<div class="sub">${parsed.perDay ? `Ho trovato ${plural(keys.length, 'giorno', 'giorni')}` : 'Stesso menu tutti i giorni'} · ${plural(n, 'pasto', 'pasti')}</div>` + order.map(k => `
+        <div class="diday"><b>${k === 'all' ? 'Ogni giorno' : DN[k]}</b>${MEALS.filter(([m]) => parsed.days[k][m]).map(([m, l]) => `<div class="vmeta"><span>${l}:</span> ${esc(parsed.days[k][m].map(g => g.qty ? `${g.name} ${g.qty}` : g.name).join(', '))}</div>`).join('')}</div>`).join('')
+        + `<p class="vmeta">Se qualcosa non torna correggi il testo qui sopra: l’anteprima si aggiorna.</p>`;
+    };
+    pills();
+    ta.oninput = show;
+    sh.querySelector('#di-paste').onclick = async () => { try { ta.value = await navigator.clipboard.readText(); show(); } catch (e) { ta.focus(); toast('Tieni premuto nel riquadro e scegli Incolla', 'thinking'); } };
+    sh.querySelectorAll('#di-who .pill').forEach(b => b.onclick = () => { forWho = b.dataset.w; pills(); });
+    sh.querySelectorAll('#di-from .pill').forEach(b => b.onclick = () => { from = b.dataset.f; pills(); });
+    sh.querySelectorAll('#di-weeks .pill').forEach(b => b.onclick = () => { weeks = Number(b.dataset.n); pills(); });
+    sh.querySelector('#di-cancel').onclick = closeSheet;
+    ok.onclick = async () => {
+      ok.disabled = true;
+      const today = ymd(new Date());
+      const mon = fromYmd(weekOf(today)[0]);
+      const start = addDays(mon, from === 'next' ? 7 : 0);
+      const bySig = new Map(S.recipes.filter(r => r.diet && r.sig).map(r => [r.sig, r]));
+      let made = 0, planned = 0;
+      for (let w = 0; w < weeks; w++) for (let i = 0; i < 7; i++) {
+        const date = ymd(addDays(start, w * 7 + i));
+        if (date < today) continue;
+        const day = parsed.days[parsed.perDay ? i : 'all'];
+        if (!day) continue;
+        for (const [m] of MEALS) {
+          const items = day[m]; if (!items || !items.length) continue;
+          const sig = dietSig(m, items);
+          let r = bySig.get(sig);
+          if (!r) {
+            r = { id: DB.uid(), name: dietName(items), diet: true, meal: m, sig, photo: null, minutes: 0, servings: 1, kcal: 0, tags: [], steps: '',
+              ingredients: items.map(g => ({ name: g.name, qty: g.qty, itemId: (S.items.find(x => x.name.toLowerCase() === g.name.toLowerCase()) || {}).id || null })) };
+            await DB.put('recipes', r); S.recipes.push(r); bySig.set(sig, r); made++;
+          }
+          const slot = forWho === 'insieme' ? m : `${m}|${forWho}`;
+          const e = { id: `${date}|${slot}`, date, meal: m, recipeId: r.id };
+          if (forWho !== 'insieme') e.who = forWho;
+          await DB.put('plan', e); S.plan[e.id] = e; planned++;
+        }
+      }
+      S.recipes.sort((a, b) => a.name.localeCompare(b.name, 'it'));
+      if (forWho !== 'insieme') S.dietWho = forWho;
+      S.day = ymd(start) < today ? today : ymd(start);
+      closeSheet(); render();
+      toast(planned ? `Dieta compilata: ${plural(planned, 'pasto', 'pasti')}${made ? `, ${plural(made, 'nuovo pasto', 'nuovi pasti')} nel ricettario` : ''}` : 'Nessun giorno da compilare', planned ? 'excited' : 'thinking');
+    };
+  });
+}
+
 function openProfile(id) {
   const p = S.profiles.find(x => x.id === id);
   const prefs = new Set(p.prefs || []);
@@ -425,7 +665,7 @@ function openProfile(id) {
     </div>
     <span class="f"><span>Mangia solo ricette</span></span>
     <div class="pills wrap" id="p-prefs">${TAGS.map(([t, l]) => `<button type="button" class="pill ${prefs.has(t) ? 'active' : ''}" data-t="${t}">${l}</button>`).join('')}</div>
-    <p class="vmeta" style="margin:0 6px 10px">Le calorie del piano contano una porzione di pranzo e una di cena.</p>
+    <p class="vmeta" style="margin:0 6px 10px">Le calorie contano una porzione di ogni pasto in programma per questa persona.</p>
     <div class="actions"><button class="btn line" id="p-cancel">Annulla</button><button class="btn dark" id="p-save">Salva</button></div>
   `, sh => {
     sh.querySelectorAll('#p-prefs .pill').forEach(b => b.onclick = () => { const t = b.dataset.t; prefs.has(t) ? prefs.delete(t) : prefs.add(t); b.classList.toggle('active'); });
