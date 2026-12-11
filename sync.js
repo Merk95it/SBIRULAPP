@@ -1,9 +1,7 @@
 // Sincronizzazione tra i telefoni della casa tramite Supabase.
 //
-// Ogni casa ha un codice segreto (24 caratteri). Dal codice il telefono ricava:
-//  - l'identificativo della casa sul server (impronta SHA-256, il codice non viaggia mai);
-//  - la chiave AES-GCM che cifra ogni voce prima dell'invio.
-// Il server vede solo dati cifrati: nemmeno chi gestisce Supabase può leggerli.
+// Si entra con un account (auth.js). Ogni casa ha un id e una chiave segreta che vedono solo i membri:
+// con la chiave il telefono cifra ogni voce (AES-GCM) prima di inviarla.
 // Si lavora sempre offline sul telefono; le modifiche partono appena c'è rete.
 'use strict';
 
@@ -21,7 +19,8 @@ const Sync = (() => {
   const cfg = () => window.SBIRULAPP_CONFIG || {};
   const configured = () => !!(cfg().supabaseUrl && cfg().supabaseKey);
 
-  let st = read(K_STATE, null);    // { code, house, since, last }
+  let st = read(K_STATE, null);    // { house, name, invite, secret, uid, since, last }
+  if (st && !st.secret) st = null; // vecchia casa a codice (prima degli account)
   let out = read(K_OUT, {});       // 'store|id' -> ISO della modifica
   let keyP = null, timer = null, busy = false, again = false, poll = null;
   let error = null, skipped = 0, listeners = [];
@@ -34,7 +33,9 @@ const Sync = (() => {
       localStorage.setItem(K_OUT, JSON.stringify(out));
     } catch (e) { /* storage pieno */ }
   }
-  const active = () => !!(st && st.code) && configured();
+  let appReady = false;
+  const hasHouse = () => !!(st && st.house && configured() && Auth.uid() && st.uid === Auth.uid());
+  const active = () => hasHouse() && !!Auth.session();
   const emit = () => listeners.forEach(f => { try { f(); } catch (e) { /* ignora */ } });
 
   // ---------- Codice casa ----------
@@ -51,13 +52,13 @@ const Sync = (() => {
 
   function key() {
     if (!keyP) keyP = (async () => {
-      const base = await crypto.subtle.importKey('raw', enc.encode(st.code), 'PBKDF2', false, ['deriveKey']);
+      const base = await crypto.subtle.importKey('raw', enc.encode(st.secret), 'PBKDF2', false, ['deriveKey']);
       return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc.encode('sbirulapp-chiave-v1'), iterations: 150000, hash: 'SHA-256' },
         base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     })();
     return keyP;
   }
-  const rowId = async (store, id) => (await sha(`${st.code}|${store}|${id}`)).slice(0, 40);
+  const rowId = async (store, id) => (await sha(`${st.secret}|${store}|${id}`)).slice(0, 40);
 
   // ---------- Cifratura ----------
   function b64(u8) {
@@ -98,17 +99,7 @@ const Sync = (() => {
   }
 
   // ---------- Server ----------
-  async function rpc(fn, body) {
-    const c = cfg(), k = c.supabaseKey;
-    const headers = { 'Content-Type': 'application/json', apikey: k };
-    if (!k.startsWith('sb_')) headers.Authorization = 'Bearer ' + k; // chiavi "anon" vecchio stile
-    const res = await fetch(c.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', headers, body: JSON.stringify(body) });
-    if (!res.ok) {
-      let msg = ''; try { msg = (await res.json()).message || ''; } catch (e) { /* ignora */ }
-      throw new Error(`server ${res.status}${msg ? ': ' + msg : ''}`);
-    }
-    return res.json();
-  }
+  const rpc = (fn, body) => Auth.rpc(fn, body);
 
   // ---------- Modifiche locali ----------
   function mark(store, id) {
@@ -119,8 +110,9 @@ const Sync = (() => {
   DB.put = async (store, obj) => { const r = await raw.put(store, obj); mark(store, obj && obj.id); return r; };
   DB.del = async (store, id) => { await raw.del(store, id); mark(store, id); };
   // "Cancella tutto" o "Ricarica dati di prova": restano su questo telefono, che esce dalla casa.
+  // "Cancella da questo telefono": la prossima sincronizzazione riscarica tutto dalla casa.
   DB.clear = async store => {
-    if (active()) { leaveLocal(); setTimeout(() => toast('Questo telefono è uscito dalla casa condivisa', 'thinking'), 400); }
+    if (st) { st.since = null; out = {}; save(); }
     return raw.clear(store);
   };
 
@@ -175,7 +167,7 @@ const Sync = (() => {
   }
 
   async function refreshApp() {
-    if (typeof load !== 'function') return;
+    if (typeof load !== 'function' || !appReady) return;
     await load();
     if (typeof refreshHeader === 'function') refreshHeader();
     if (typeof render === 'function') render();
@@ -195,7 +187,8 @@ const Sync = (() => {
       st.since = r.since; st.last = new Date().toISOString(); error = null; save();
       if (r.changed) await refreshApp();
     } catch (e) {
-      error = navigator.onLine ? (e.message || 'errore') : null;
+      error = e.offline || !navigator.onLine ? null : (e.message || 'errore');
+      if (/più parte di questa casa/.test(error || '')) { forgetLocal(); error = 'Non fai più parte di questa casa'; }
     } finally {
       busy = false; emit();
       if (again) { again = false; schedule(300); }
@@ -208,43 +201,48 @@ const Sync = (() => {
   }
 
   // ---------- Casa ----------
-  async function setCode(code) {
-    st = { code, house: await sha('sbirulapp-casa|' + code), since: null, last: null };
-    keyP = null;
-  }
-  async function create() {
-    await setCode(newCode()); out = {};
-    await markAll(); save(); startPolling();
-    await run();
-    if (error) throw new Error(error);
-    return pretty(st.code);
-  }
-  // Controlla il codice senza toccare i dati locali: true se la casa esiste.
-  async function probe(input) {
-    const code = clean(input);
-    if (code.length !== CODE_LEN) throw new Error('Il codice ha 24 caratteri: controlla di averlo copiato tutto.');
-    const prev = st, prevKey = keyP;
-    await setCode(code);
-    const house = st.house;
-    st = prev; keyP = prevKey;
-    const rows = await rpc('sbirulapp_pull', { p_household: house, p_since: null });
-    return { code, found: rows.length > 0 };
-  }
-  // mode 'replace' = questo telefono prende i dati della casa; 'merge' = aggiunge anche i suoi
-  async function join(code, mode) {
-    await setCode(clean(code)); out = {};
-    if (mode === 'replace') for (const s of DB.stores) await raw.clear(s);
+  const newInvite = () => newCode().slice(0, 12);
+  // Collega questo telefono a una casa. mode 'replace' = prende solo i dati della casa; 'merge' = porta anche i suoi
+  async function attach(h, mode) {
+    st = { house: h.id, name: h.name, invite: h.invite, secret: h.secret, uid: Auth.uid(), since: null, last: null };
+    keyP = null; out = {};
+    if (mode === 'replace') for (const s_ of DB.stores) await raw.clear(s_);
     else await markAll();
     save(); startPolling();
     await run();
-    await refreshApp();
     if (error) throw new Error(error);
+    await refreshApp();
   }
-  function leaveLocal() { st = null; out = {}; keyP = null; save(); clearInterval(poll); emit(); }
+  async function createHouse(name, mode) {
+    const rows = await rpc('sbirulapp_create_house', { p_name: name, p_secret: newCode() + newCode(), p_invite: newInvite() });
+    await attach(rows[0], mode || 'replace');
+  }
+  async function joinHouse(invite, mode) {
+    const rows = await rpc('sbirulapp_join', { p_invite: invite });
+    await attach(rows[0], mode);
+  }
+  async function renewInvite() {
+    const inv = await rpc('sbirulapp_new_invite', { p_house: st.house, p_invite: newInvite() });
+    st.invite = inv; save(); emit();
+    return inv;
+  }
+  async function members() { return rpc('sbirulapp_members', { p_house: st.house }); }
+  async function leaveHouse() {
+    await rpc('sbirulapp_leave', { p_house: st.house });
+    await forget();
+  }
+  function forgetLocal() { st = null; out = {}; keyP = null; save(); clearInterval(poll); emit(); }
+  // Esce da questo telefono: toglie dati locali e stato (restano nella casa sul server)
+  async function forget() {
+    forgetLocal();
+    for (const s_ of DB.stores) await raw.clear(s_);
+  }
+  const inviteLink = () => (st ? `${location.origin}${location.pathname}?invito=${st.invite}` : '');
 
   function status() {
     if (!configured()) return { on: false, text: 'Server non ancora collegato' };
-    if (!active()) return { on: false, text: 'Dati solo su questo telefono' };
+    if (!hasHouse()) return { on: false, text: 'Dati solo su questo telefono' };
+    if (!Auth.session()) return { on: true, err: true, text: 'Accedi di nuovo per sincronizzare' };
     const n = Object.keys(out).length;
     if (busy) return { on: true, text: 'Sincronizzo…' };
     if (error) return { on: true, err: true, text: 'Non riesco a sincronizzare' };
@@ -260,9 +258,9 @@ const Sync = (() => {
   window.addEventListener('DOMContentLoaded', () => { if (active()) { startPolling(); schedule(2500); } });
 
   return {
-    configured, active, status, create, probe, join, now: run,
-    leave: () => leaveLocal(),
-    code: () => (st ? pretty(st.code) : ''),
+    configured, active, hasHouse, status, attach, createHouse, joinHouse, renewInvite, members, leaveHouse, forget, now: run,
+    houseName: () => (st ? st.name : ''), invite: () => (st ? st.invite : ''), inviteLink,
+    started: () => { appReady = true; },
     pending: () => Object.keys(out).length,
     error: () => error, skipped: () => skipped,
     on: f => listeners.push(f)
@@ -272,88 +270,54 @@ const Sync = (() => {
 // ---------- Interfaccia ----------
 ICONS.sync = '<path d="M19.5 9A7.5 7.5 0 0 0 6 6.6L4.5 8"/><path d="M4.5 4v4h4"/><path d="M4.5 15A7.5 7.5 0 0 0 18 17.4l1.5-1.4"/><path d="M19.5 20v-4h-4"/>';
 
-function openSyncSheet() {
-  const s = Sync.status();
-  if (!Sync.configured()) {
-    openSheet(`<div class="sheet-head"><div><h3>Casa condivisa</h3><p class="lead">La sincronizzazione non è ancora collegata al server.</p></div>${ch('thinking', 'none', 90)}</div>
-      <div class="card"><p>Serve un progetto Supabase gratuito. Quando le chiavi sono nel file <b>config.js</b>, qui potrai creare la casa ed entrarci dagli altri telefoni.</p></div>
-      <button class="btn dark block" id="sy-close">Ok</button>`, sh => { sh.querySelector('#sy-close').onclick = closeSheet; });
-    return;
-  }
-  if (!Sync.active()) {
-    openSheet(`<div class="sheet-head"><div><h3>Casa condivisa</h3><p class="lead">Dispensa, lista, calendario, spese e chat uguali su tutti i telefoni di casa.</p></div>${ch('excited', 'none', 90)}</div>
-      <div class="card"><h4>Sei il primo della casa?</h4>
-        <p>Crea la casa: i dati di questo telefono diventano quelli di tutti. Poi invia il codice agli altri.</p>
-        <button class="btn dark block" id="sy-create">${icon('plus')} Crea la casa</button></div>
-      <div class="card"><h4>Hai ricevuto un codice?</h4>
-        <label class="f"><span>Codice casa</span><input id="sy-code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
-        <button class="btn line block" id="sy-join">Entra nella casa</button></div>
-      <p class="vmeta" style="margin:0 6px 12px">I dati viaggiano cifrati con il codice: chi non lo ha, compreso chi gestisce il server, non può leggerli. Tienilo solo tra voi.</p>`, sh => {
-      sh.querySelector('#sy-create').onclick = async e => {
-        e.target.disabled = true; e.target.textContent = 'Creo la casa…';
-        try { await Sync.create(); toast('Casa creata', 'excited'); openSyncSheet(); }
-        catch (err) { Sync.leave(); toast(/404|function/i.test(err.message) ? 'Il database non è pronto: manca supabase.sql' : 'Non riesco a raggiungere il server', 'worried'); openSyncSheet(); }
-      };
-      sh.querySelector('#sy-join').onclick = async e => {
-        const btn = e.target; btn.disabled = true; btn.textContent = 'Controllo il codice…';
-        try {
-          const r = await Sync.probe(sh.querySelector('#sy-code').value);
-          if (!r.found) { toast('Nessuna casa con questo codice', 'worried'); btn.disabled = false; btn.textContent = 'Entra nella casa'; return; }
-          openJoinChoice(r.code);
-        } catch (err) {
-          toast(err.message.startsWith('Il codice') ? err.message : 'Non riesco a raggiungere il server', 'worried');
-          btn.disabled = false; btn.textContent = 'Entra nella casa';
-        }
-      };
-    });
-    return;
-  }
-  const pend = Sync.pending();
-  openSheet(`<div class="sheet-head"><div><h3>Casa condivisa</h3><p class="lead">${esc(s.text)}${pend ? ` · ${plural(pend, 'modifica', 'modifiche')} da inviare` : ''}</p></div>${ch(s.err ? 'worried' : 'happy', 'none', 90)}</div>
-    ${s.err ? `<div class="card"><p>${esc(Sync.error())}. Riprovo da solo appena possibile.</p></div>` : ''}
-    <div class="card"><h4>Codice della casa</h4>
-      <p style="font-size:15.5px;font-weight:600;white-space:nowrap;overflow-x:auto">${esc(Sync.code())}</p>
-      <p class="vmeta">Chi ha questo codice entra nella casa e vede tutti i dati. Mandalo solo a chi vive con te.</p>
-      <div class="actions"><button class="btn line" id="sy-copy">Copia</button><button class="btn dark" id="sy-share">Invia</button></div></div>
-    ${Sync.skipped() ? `<p class="vmeta" style="margin:0 6px 12px">${plural(Sync.skipped(), 'file troppo grande è rimasto', 'file troppo grandi sono rimasti')} solo su questo telefono.</p>` : ''}
-    <button class="btn line block" id="sy-now">${icon('sync')} Sincronizza ora</button>
-    <button class="btn danger block" id="sy-leave" style="margin-top:10px">Esci dalla casa</button>
-    <button class="btn dark block" id="sy-close" style="margin-top:10px">Fatto</button>`, sh => {
-    const msg = `Entra nella nostra casa su SBIRULAPP.\n1) Apri ${location.origin + location.pathname}\n2) Installa: Condividi > Aggiungi alla schermata Home\n3) Nell'app tocca la tua foto in alto > Casa condivisa > incolla il codice:\n${Sync.code()}`;
-    sh.querySelector('#sy-copy').onclick = async () => {
-      try { await navigator.clipboard.writeText(Sync.code()); toast('Codice copiato', 'wink'); } catch (e) { toast('Copia non riuscita', 'worried'); }
-    };
-    sh.querySelector('#sy-share').onclick = async () => {
-      if (navigator.share) { try { await navigator.share({ text: msg }); } catch (e) { /* annullato */ } }
-      else { try { await navigator.clipboard.writeText(msg); toast('Messaggio copiato', 'wink'); } catch (e) { /* ignora */ } }
-    };
-    sh.querySelector('#sy-now').onclick = async () => { await Sync.now(); openSyncSheet(); };
-    sh.querySelector('#sy-leave').onclick = async () => {
-      if (!(await ask('Uscire dalla casa? I dati restano su questo telefono ma non si aggiornano più con gli altri.', 'Esci', true, 'worried'))) { openSyncSheet(); return; }
-      Sync.leave(); toast('Sei uscito dalla casa', 'sleepy');
-    };
-    sh.querySelector('#sy-close').onclick = closeSheet;
-  });
+function qrSvg(text) {
+  if (typeof qrcode !== 'function') return '';
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  return q.createSvgTag(6, 2);
 }
 
-function openJoinChoice(code) {
-  openSheet(`<div class="sheet-head"><div><h3>Casa trovata</h3><p class="lead">Cosa faccio con i dati che ci sono già su questo telefono?</p></div>${ch('excited', 'none', 90)}</div>
-    <button class="btn dark block" id="jc-replace">Usa solo i dati della casa</button>
-    <p class="vmeta" style="margin:6px 6px 14px">Consigliato. I dati di prova e quelli di questo telefono vengono sostituiti.</p>
-    <button class="btn line block" id="jc-merge">Unisci anche i miei</button>
-    <p class="vmeta" style="margin:6px 6px 14px">Aggiunge alla casa anche quello che hai inserito qui (potresti vedere doppioni).</p>
-    <button class="btn line block" id="jc-cancel">Annulla</button>`, sh => {
-    const go = async mode => {
-      sh.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      sh.querySelector(mode === 'replace' ? '#jc-replace' : '#jc-merge').textContent = 'Scarico i dati della casa…';
-      try {
-        await Sync.join(code, mode);
-        toast('Sei entrato nella casa', 'excited');
-        if (typeof openProfileMenu === 'function') openProfileMenu(); else closeSheet();
-      } catch (e) { toast('Scaricamento interrotto, riprovo da solo', 'worried'); closeSheet(); }
+// Condividi la casa: QR code, link da copiare o inviare, persone nella casa
+function openShareSheet() {
+  if (!Sync.hasHouse()) { toast('Prima entra o crea una casa', 'thinking'); return; }
+  const s = Sync.status(), link = Sync.inviteLink(), pend = Sync.pending();
+  openSheet(`<div class="sheet-head"><div><h3>${esc(Sync.houseName())}</h3><p class="lead">${esc(s.text)}${pend ? ` · ${plural(pend, 'modifica', 'modifiche')} da inviare` : ''}</p></div>${ch(s.err ? 'worried' : 'excited', 'none', 90)}</div>
+    ${s.err && Sync.error() ? `<div class="card"><p>${esc(Sync.error())}. Riprovo da solo appena possibile.</p></div>` : ''}
+    <div class="card"><h4>Condividi la casa</h4>
+      <p class="vmeta" style="margin-top:0">Chi vive con te inquadra il QR con la fotocamera dell’iPhone, oppure apre il link. Crea il suo account ed entra: da quel momento vedete gli stessi dati.</p>
+      <div class="share-qr">${qrSvg(link)}</div>
+      <div class="share-link">${esc(link)}</div>
+      <p class="vmeta">Codice invito: <b>${esc(Sync.invite())}</b></p>
+      <div class="actions"><button class="btn line" id="sh-copy">Copia link</button><button class="btn dark" id="sh-share">Condividi</button></div></div>
+    <div class="sub">Account nella casa</div>
+    <div class="card" id="sh-members" style="padding:10px 16px"><p class="vmeta" style="margin:6px 0">Carico…</p></div>
+    ${Sync.skipped() ? `<p class="vmeta" style="margin:0 6px 12px">${plural(Sync.skipped(), 'file troppo grande è rimasto', 'file troppo grandi sono rimasti')} solo su questo telefono.</p>` : ''}
+    <button class="btn line block" id="sh-now">${icon('sync')} Sincronizza ora</button>
+    <button class="btn line block" id="sh-new" style="margin-top:10px">Nuovo link (quello vecchio smette di funzionare)</button>
+    <button class="btn danger block" id="sh-leave" style="margin-top:10px">Esci dalla casa</button>
+    <button class="btn dark block" id="sh-close" style="margin-top:10px">Fatto</button>`, sh => {
+    const msg = `Entra nella nostra casa "${Sync.houseName()}" su SBIRULAPP: apri il link in Safari, crea il tuo account e poi aggiungi l'app alla schermata Home.`;
+    sh.querySelector('#sh-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(link); toast('Link copiato', 'wink'); } catch (e) { toast('Copia non riuscita', 'worried'); }
     };
-    sh.querySelector('#jc-replace').onclick = () => go('replace');
-    sh.querySelector('#jc-merge').onclick = () => go('merge');
-    sh.querySelector('#jc-cancel').onclick = openSyncSheet;
+    sh.querySelector('#sh-share').onclick = async () => {
+      if (navigator.share) { try { await navigator.share({ title: 'SBIRULAPP', text: msg, url: link }); } catch (e) { /* annullato */ } }
+      else { try { await navigator.clipboard.writeText(msg + '\n' + link); toast('Messaggio copiato', 'wink'); } catch (e) { /* ignora */ } }
+    };
+    Sync.members().then(ms => {
+      const box = sh.querySelector('#sh-members'); if (!box) return;
+      box.innerHTML = ms.map(m => `<div class="vname" style="padding:6px 0">@${esc(m.username)}${m.username === Auth.username() ? ' <span class="vmeta">(tu)</span>' : ''}</div>`).join('');
+    }).catch(() => { const box = sh.querySelector('#sh-members'); if (box) box.innerHTML = '<p class="vmeta" style="margin:6px 0">Serve internet per vedere chi c’è.</p>'; });
+    sh.querySelector('#sh-now').onclick = async () => { await Sync.now(); openShareSheet(); };
+    sh.querySelector('#sh-new').onclick = async () => {
+      if (!(await ask('Creare un nuovo link di invito? Chi ha quello vecchio non potrà più usarlo per entrare (chi è già dentro resta).', 'Nuovo link'))) { openShareSheet(); return; }
+      try { await Sync.renewInvite(); toast('Nuovo link pronto', 'excited'); } catch (e) { toast(e.message, 'worried'); }
+      openShareSheet();
+    };
+    sh.querySelector('#sh-leave').onclick = async () => {
+      if (!(await ask('Uscire dalla casa? Su questo telefono i dati della casa spariscono. Se sei l’ultimo, la casa viene cancellata con tutti i dati.', 'Esci dalla casa', true, 'worried'))) { openShareSheet(); return; }
+      try { await Sync.leaveHouse(); location.reload(); } catch (e) { toast(e.message, 'worried'); }
+    };
+    sh.querySelector('#sh-close').onclick = closeSheet;
   });
 }
+const openSyncSheet = openShareSheet;

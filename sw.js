@@ -1,7 +1,7 @@
 // Service worker: mette in cache l'app così funziona anche senza rete.
-const CACHE = 'sbirulapp-v23';
+const CACHE = 'sbirulapp-v26';
 const FILES = [
-  './', 'index.html', 'styles.css', 'theme.js', 'db.js', 'cheddy.js', 'app.js', 'recipes.js', 'calendar.js', 'waste.js', 'wasteguide.js', 'expenses.js', 'home.js', 'notes.js', 'scenes.js', 'chat.js', 'receipts.js', 'docs.js', 'todo.js', 'config.js', 'sync.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'theme.js', 'db.js', 'cheddy.js', 'app.js', 'recipes.js', 'calendar.js', 'waste.js', 'wasteguide.js', 'expenses.js', 'home.js', 'notes.js', 'scenes.js', 'chat.js', 'receipts.js', 'docs.js', 'todo.js', 'config.js', 'sync.js', 'qrcode.js', 'auth.js', 'manifest.webmanifest',
   'img/peanut.webp', 'img/tortiglioni.webp', 'img/venere.webp', 'img/hero.webp', 'img/mutti.webp', 'img/mccain.webp', 'img/biraghi.webp',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
 ];
