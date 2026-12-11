@@ -142,7 +142,7 @@ function renderRecipes() {
     <button class="btn dark block" id="prepShop" style="margin-top:14px">${icon('bag')} Prepara la spesa della settimana</button>
     ${tonight.length ? `<h2 class="sec">Cosa cucino stasera?</h2><div class="hlist">${tonight.map(({ r, a }) => `
       <button class="rmini" data-open="${r.id}">${recipeShot(r)}<div><b>${esc(r.name)}</b><span class="vmeta">${availText(a)}</span></div></button>`).join('')}</div>` : ''}
-    <h2 class="sec rowsec"><span>Ricettario</span><button class="btn sm dark" id="newRecipe">${icon('plus')} Nuova</button></h2>
+    <h2 class="sec rowsec"><span>Ricettario</span><span class="rowbtns"><button class="btn sm line" id="linkRecipe">${icon('plus')} Da link</button><button class="btn sm dark" id="newRecipe">${icon('plus')} Nuova</button></span></h2>
     ${S.recipes.length ? `<div class="grid">${S.recipes.map(r => { const a = availability(r); return `
       <button class="pcard rcard" data-open="${r.id}">
         ${recipeShot(r)}
@@ -158,6 +158,7 @@ function renderRecipes() {
   view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openRecipe(b.dataset.open));
   view.querySelectorAll('[data-prof]').forEach(b => b.onclick = () => openProfile(b.dataset.prof));
   $('#newRecipe').onclick = () => openRecipeForm();
+  $('#linkRecipe').onclick = () => openRecipeImport();
   $('#prepShop').onclick = () => prepareShopping(today, week[6]);
 }
 
@@ -296,7 +297,7 @@ function openRecipeForm(r = null, planCtx = null) {
   const pantryNames = S.items.map(i => i.name).sort((a, b) => a.localeCompare(b, 'it'));
   const ingRow = (g, i) => `<div class="ingrow" data-i="${i}"><input class="ing-n" list="pantry-names" placeholder="Ingrediente" value="${esc(g.name)}"><input class="ing-q" placeholder="Quantità" value="${esc(g.qty)}"><button type="button" class="round sm" data-rm="${i}" aria-label="Togli">${icon('close')}</button></div>`;
   openSheet(`
-    <div class="sheet-head"><div><h3>${r ? 'Modifica ricetta' : 'Nuova ricetta'}</h3><p class="lead">Gli ingredienti scritti come in dispensa si collegano da soli.</p></div>${ch('happy', 'chef', 90)}</div>
+    <div class="sheet-head"><div><h3>${r && r.id ? 'Modifica ricetta' : r ? 'Controlla la ricetta' : 'Nuova ricetta'}</h3><p class="lead">${r && r.source && !r.id ? `Presa da ${esc(r.site || 'internet')}: correggi quello che vuoi, poi salva.` : 'Gli ingredienti scritti come in dispensa si collegano da soli.'}</p></div>${ch('happy', 'chef', 90)}</div>
     ${photoPickerHTML(r && r.photo, 'Foto del piatto (facoltativa)')}
     <label class="f"><span>Nome</span><input id="r-name" value="${esc(r ? r.name : '')}" placeholder="es. Pasta al pesto"></label>
     <div class="three">
@@ -320,20 +321,21 @@ function openRecipeForm(r = null, planCtx = null) {
     bindRm();
     sh.querySelector('#r-addIng').onclick = () => { sync(); ings.push({ name: '', qty: '', itemId: null }); redraw(); box.querySelector('.ingrow:last-child .ing-n').focus(); };
     sh.querySelectorAll('#r-tags .pill').forEach(b => b.onclick = () => { const t = b.dataset.t; tags.has(t) ? tags.delete(t) : tags.add(t); b.classList.toggle('active'); });
-    sh.querySelector('#r-cancel').onclick = () => r ? openRecipe(r.id) : closeSheet();
+    sh.querySelector('#r-cancel').onclick = () => r && r.id ? openRecipe(r.id) : closeSheet();
     sh.querySelector('#r-save').onclick = async () => {
       sync();
       const name = sh.querySelector('#r-name').value.trim();
       if (!name) return toast('Scrivi il nome della ricetta', 'thinking');
       const rec = {
-        id: r ? r.id : DB.uid(), name,
+        id: r && r.id ? r.id : DB.uid(), name,
         photo: sh.querySelector('.photo-pick').dataset.photo || (r && r.photo) || null,
         minutes: parseInt(sh.querySelector('#r-min').value, 10) || 0,
         servings: parseInt(sh.querySelector('#r-serv').value, 10) || 2,
         kcal: parseInt(sh.querySelector('#r-kcal').value, 10) || 0,
         tags: [...tags],
         ingredients: ings.filter(g => g.name.trim()).map(g => ({ name: g.name.trim(), qty: g.qty.trim(), itemId: g.itemId || (S.items.find(i => i.name.toLowerCase() === g.name.trim().toLowerCase()) || {}).id || null })),
-        steps: sh.querySelector('#r-steps').value.trim()
+        steps: sh.querySelector('#r-steps').value.trim(),
+        ...(r && r.source ? { source: r.source, site: r.site || '' } : {})
       };
       await DB.put('recipes', rec);
       S.recipes = [...S.recipes.filter(x => x.id !== rec.id), rec].sort((a, b) => a.name.localeCompare(b.name, 'it'));
@@ -341,6 +343,74 @@ function openRecipeForm(r = null, planCtx = null) {
       render(); openRecipe(rec.id); toast('Ricetta salvata', 'excited');
     };
   });
+}
+
+// ---------- Ricetta da un link ----------
+// Il server (funzione Supabase "import-recipe") apre la pagina e legge la scheda ricetta che i siti pubblicano per Google.
+// Qui si mostra solo una bozza: si salva dopo averla controllata.
+const linkInText = t => { const m = String(t || '').match(/https?:\/\/[^\s<>"']+/i); return m ? m[0].replace(/[).,;]+$/, '') : ''; };
+
+function openRecipeImport(prefill = '') {
+  openSheet(`
+    <div class="sheet-head"><div><h3>Ricetta da un link</h3><p class="lead">Copia il link da GialloZafferano, Cucchiaio d’Argento, Benedetta o altri siti di ricette. Prima di salvare puoi correggere tutto.</p></div>${ch('thinking', 'chef', 90)}</div>
+    <label class="f"><span>Link della ricetta</span><input id="ri-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://ricette.giallozafferano.it/..." value="${esc(prefill)}"></label>
+    <div class="actions">
+      <button class="btn line" id="ri-paste">Incolla</button>
+      <button class="btn dark" id="ri-go">Importa</button>
+    </div>
+    <p class="vmeta" id="ri-msg" style="margin:10px 4px 0"></p>
+  `, sh => {
+    const inp = sh.querySelector('#ri-url'), go = sh.querySelector('#ri-go'), msg = sh.querySelector('#ri-msg');
+    sh.querySelector('#ri-paste').onclick = async () => {
+      try { const t = await navigator.clipboard.readText(); const u = linkInText(t); if (u) { inp.value = u; go.click(); } else msg.textContent = 'Negli appunti non c’è un link.'; }
+      catch (e) { inp.focus(); msg.textContent = 'Tieni premuto nel campo e scegli Incolla.'; }
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') go.click(); };
+    go.onclick = async () => {
+      const url = linkInText(inp.value) || (/^[\w-]+(\.[\w-]+)+\//.test(inp.value.trim()) ? 'https://' + inp.value.trim() : '');
+      if (!url) { msg.textContent = 'Scrivi o incolla un link che inizia con https://'; return; }
+      go.disabled = true; go.textContent = 'Leggo la ricetta…'; msg.textContent = '';
+      try {
+        const draft = await fetchRecipeFromLink(url);
+        openRecipeForm(draft);
+        toast('Ricetta trovata, controllala e salva', 'excited');
+      } catch (e) {
+        go.disabled = false; go.textContent = 'Importa';
+        msg.textContent = e.message || 'Non ci sono riuscito, riprova.';
+      }
+    };
+    if (prefill) go.click();
+  });
+}
+
+async function fetchRecipeFromLink(url) {
+  const cfg = window.SBIRULAPP_CONFIG || {};
+  if (!cfg.supabaseUrl || !cfg.supabaseKey) throw new Error('Serve il server Supabase (config.js) per leggere i link.');
+  if (!navigator.onLine) throw new Error('Sei offline: per leggere un link serve la rete.');
+  let res, data = {};
+  try {
+    res = await fetch(`${cfg.supabaseUrl.replace(/\/$/, '')}/functions/v1/import-recipe`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.supabaseKey }, body: JSON.stringify({ url })
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (e) { throw new Error('Il server non risponde, riprova tra poco.'); }
+  if (!res.ok || !data.recipe) {
+    if (data.error) throw new Error(data.error);
+    if (res.status === 404) throw new Error('La funzione “import-recipe” non è ancora attiva sul server Supabase.');
+    throw new Error('Non riesco a leggere questa pagina.');
+  }
+  const x = data.recipe;
+  let photo = null;
+  if (x.photo) { try { photo = await compressPhoto(await (await fetch(x.photo)).blob()); } catch (e) { photo = null; } }
+  const byName = n => (S.items.find(i => i.name.toLowerCase() === n.toLowerCase()) || {}).id || null;
+  return {
+    id: null, name: x.name || '', photo,
+    minutes: x.minutes || '', servings: x.servings || 2, kcal: x.kcal || '',
+    tags: (x.tags || []).filter(t => TAG[t]),
+    ingredients: (x.ingredients || []).map(g => ({ name: g.name, qty: g.qty || '', itemId: byName(g.name) })),
+    steps: (x.steps || []).join('\n'),
+    source: x.source || url, site: x.site || ''
+  };
 }
 
 // ---------- Dieta ----------
