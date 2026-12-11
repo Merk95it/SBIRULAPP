@@ -5,16 +5,19 @@ App di casa per iPhone (PWA, niente build): dispensa con foto e prezzi, lista sp
 ## Installare
 Apri il sito in Safari sull'iPhone → Condividi → "Aggiungi alla schermata Home".
 
-## Casa condivisa (sincronizzazione)
-- Tocca la tua foto in alto → **Casa condivisa** → **Crea la casa**. Invia il codice agli altri.
-- Sugli altri telefoni: stessa schermata → incolla il codice → **Entra nella casa**.
-- Ogni casa è separata dal suo codice segreto. Il telefono cifra i dati (AES-GCM) con una chiave ricavata dal codice: il server Supabase conserva solo dati illeggibili.
-- L'app funziona offline; le modifiche partono appena torna la rete (controllo ogni 20 secondi ad app aperta).
+## Account e casa condivisa
+- Al primo avvio l'app è vuota: si crea un account (username, email, password) o si accede con username/email.
+- Poi si crea una casa oppure si entra in quella dei familiari con il link o il QR code di invito (menu profilo → Condividi la casa).
+- Ogni casa vede solo i suoi dati: il database accetta letture e scritture solo dai membri, e i dati viaggiano cifrati con la chiave della casa.
+- Password dimenticata: email con link per sceglierne una nuova.
+- L'app funziona offline; le modifiche partono appena torna la rete.
 
-## Server
-1. Progetto gratuito su supabase.com.
-2. SQL Editor → incolla `supabase.sql` → Run.
-3. Metti Project URL e chiave publishable in `config.js`.
+## Server (Supabase)
+1. SQL Editor → incolla `supabase.sql` → Run.
+2. Authentication → Sign In / Providers → Email: disattiva "Confirm email".
+3. Authentication → URL Configuration: Site URL = indirizzo dell'app.
+4. Per mandare le email di recupero a tutti serve un SMTP personalizzato (es. Brevo, gratis).
+5. Project URL e chiave publishable in `config.js`.
 
 ## File
-`index.html`, `styles.css`, `app.js` e un file per sezione, `db.js` (IndexedDB), `sync.js` (casa condivisa), `config.js` (server), `sw.js` (offline), `supabase.sql` (database).
+`index.html`, `styles.css`, `app.js` e un file per sezione, `db.js` (IndexedDB), `auth.js` (account e accesso), `sync.js` (casa condivisa), `qrcode.js` (QR code), `config.js` (server), `sw.js` (offline), `supabase.sql` (database).

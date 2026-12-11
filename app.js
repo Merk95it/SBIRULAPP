@@ -812,11 +812,11 @@ function openSettings() {
     <div class="card"><h4>Inizia da zero</h4>
       <p>Toglie dispensa, lista, ricette, eventi, faccende, spese, chat, documenti e tutto il resto, per inserire i vostri dati veri. Restano le persone di casa, la raccolta differenziata e le cartelle dei documenti.</p>
       <button class="btn danger block" id="fresh">Inizia da zero</button></div>
-    <div class="card"><h4>Dati di prova</h4>
+    <div class="card" ${typeof Sync !== 'undefined' && Sync.hasHouse() ? 'hidden' : ''}><h4>Dati di prova</h4>
       <p>Prodotti con prezzi stimati, ricette e pasti di esempio. Ricaricarli cancella i dati attuali.</p>
       <button class="btn line block" id="reseed">Ricarica i dati di prova</button></div>
     <div class="card"><h4>Casa condivisa</h4><p>${typeof Sync !== 'undefined' ? esc(Sync.status().text) : ''}. Tutti i telefoni di casa vedono gli stessi dati.</p>
-      <button class="btn line block" id="syncOpen">Apri casa condivisa</button></div>
+      <button class="btn line block" id="syncOpen">Condividi la casa</button></div>
     <button class="btn danger block" id="wipe">Cancella tutti i dati da questo telefono</button>
     <p class="hint">SBIRULAPP v23 · con Cheddy</p>
   `, sh => {
@@ -892,6 +892,7 @@ $('#avatar').onclick = () => (typeof openProfileMenu === 'function' ? openProfil
 $('#today').textContent = (() => { const s = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1); })();
 
 window.addEventListener('DOMContentLoaded', async () => {
+  if (typeof Gate !== 'undefined') await Gate.ready();
   await load();
   await firstRun();
   if (typeof firstRunRecipes === 'function') await firstRunRecipes();
@@ -902,6 +903,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (typeof processFixed === 'function') await processFixed();
   if (typeof refreshHeader === 'function') refreshHeader();
   render();
+  if (typeof Sync !== 'undefined') Sync.started();
   if (typeof Chat !== 'undefined') { Chat.init(); setTimeout(Chat.announce, 1200); }
   if (typeof checkNotifications === 'function') setTimeout(checkNotifications, 1500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && typeof checkNotifications === 'function') checkNotifications(); });
