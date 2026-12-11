@@ -20,6 +20,16 @@ const isImg = d => /^image\//i.test(d.type || '');
 const fmtSize = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const fmtDocDate = (s, long) => s ? fromYmd(s.slice(0, 10)).toLocaleDateString('it-IT', long ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short', year: '2-digit' }) : '';
 
+// scadenza di una bolletta: 'late' passata, 'soon' entro 7 giorni, '' lontana o pagata
+function docDue(d) {
+  if (!d || !d.due || d.paid) return null;
+  const today = ymd(new Date()); const days = Math.round((fromYmd(d.due) - fromYmd(today)) / 86400000);
+  const st = days < 0 ? 'late' : days <= 7 ? 'soon' : '';
+  const text = days < 0 ? `scaduta il ${fmtDocDate(d.due)}` : days === 0 ? 'scade oggi' : days === 1 ? 'scade domani' : `scade il ${fmtDocDate(d.due)}`;
+  return { st, text, days };
+}
+const dueDocs = () => (S.docs || []).filter(d => { const x = docDue(d); return x && x.st; }).sort((a, b) => a.due.localeCompare(b.due));
+
 // un URL per file, riusato tra un render e l'altro
 const DOC_URLS = new Map();
 function docUrl(d) {
@@ -49,12 +59,14 @@ function docsHTML() {
     <div class="dfolders">${fs.map(f => { const n = docsIn(f.id).length;
       return `<button class="dfold t-${f.tint}" data-fold="${f.id}">${icon('folder', 'class="dfi"')}<b>${esc(f.name)}</b><small>${n ? plural(n, 'file', 'file') : 'vuota'}</small></button>`; }).join('')}
       <button class="dfold new" id="docNewF">${icon('plus', 'class="dfi"')}<b>Nuova cartella</b><small>es. Casa, Auto</small></button></div>
+    ${dueDocs().length ? `<div class="card ddue">${dueDocs().slice(0, 4).map(d => { const x = docDue(d); return `<button class="drow" data-doc="${d.id}"><span class="dduei ${x.st}">${icon('clock')}</span><span class="dtx"><b>${esc(d.title || d.name)}</b><span class="vmeta"><span class="ddtxt ${x.st}">${esc(x.text)}</span>${d.amount ? ' · ' + eur(d.amount) : ''}</span></span></button>`; }).join('')}</div>` : ''}
     ${last ? `<p class="vmeta" style="margin:-2px 4px 12px">Ultimo caricato: ${esc(last.title || last.name)} in ${esc(docFolder(last.folder).name)}</p>` : ''}`;
 }
 function bindDocs() {
   const up = $('#docUp'); if (!up) return;
   up.onclick = () => pickDocs(docFolders()[0].id);
   view.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => openFolder(b.dataset.fold));
+  view.querySelectorAll('.ddue [data-doc]').forEach(b => b.onclick = () => viewDoc(b.dataset.doc));
   $('#docNewF').onclick = () => editFolder(null);
 }
 
@@ -62,8 +74,9 @@ function bindDocs() {
 function docRow(d) {
   const thumb = isImg(d) ? `<img src="${docUrl(d)}" alt="">` : `<span class="dext">${isPdf(d) ? 'PDF' : esc(((d.name || '').split('.').pop() || 'FILE').slice(0, 4).toUpperCase())}</span>`;
   const tag = d.tag ? (UT_TAGS.find(t => t[0] === d.tag) || [0, ''])[1] : '';
+  const due = docDue(d);
   return `<button class="drow" data-doc="${d.id}"><span class="dth ${isImg(d) ? 'img' : ''}">${thumb}</span>
-    <span class="dtx"><b>${esc(d.title || d.name)}</b><span class="vmeta">${[tag, fmtDocDate(d.date), d.amount ? eur(d.amount) : '', fmtSize(d.size || 0)].filter(Boolean).map(esc).join(' · ')}</span></span>
+    <span class="dtx"><b>${esc(d.title || d.name)}</b><span class="vmeta">${[tag, fmtDocDate(d.date), d.amount ? eur(d.amount) : '', fmtSize(d.size || 0)].filter(Boolean).map(esc).join(' · ')}${due ? ` · <span class="ddtxt ${due.st}">${esc(due.text)}</span>` : d.due && d.paid ? ' · pagata' : ''}</span></span>
     ${d.expenseId ? '<span class="dpaid">in spese</span>' : ''}</button>`;
 }
 function openFolder(fid, tagF = 'all') {
@@ -141,12 +154,14 @@ function openUpload(files, fid) {
     ${one ? `<label class="f"><span>Nome</span><input id="up-title" value="${esc(base(files[0].name))}"></label>` : ''}
     <div class="two"><label class="f"><span>Data</span><input id="up-date" type="date" value="${ymd(new Date())}"></label>
       ${one ? `<label class="f"><span>Importo €</span><input id="up-amount" inputmode="decimal" placeholder="facoltativo"></label>` : ''}</div>
+    <div id="up-duew"><label class="f"><span>Scadenza di pagamento</span><input id="up-due" type="date"></label>
+      <p class="vmeta" style="margin:-6px 6px 12px">Facoltativa: la bolletta compare tra quelle in scadenza una settimana prima.</p></div>
     ${one ? `<div id="up-expw" hidden><label class="toggle"><span><b>Aggiungi anche alle spese</b><span class="vmeta">${ps.length > 1 ? 'Entra nel conto di chi deve a chi' : 'Entra nel totale del mese'}</span></span><input type="checkbox" id="up-exp"><i></i></label>
       <div id="up-expd" hidden>${payerSeg('up-paid', meId())}${splitSeg('up-split', 'half')}</div></div>
     <label class="f"><span>Note</span><input id="up-notes" placeholder="es. periodo gen-feb, scade il 20"></label>` : ''}
     <div class="actions"><button class="btn line" id="up-cancel">Annulla</button><button class="btn dark" id="up-save">Salva</button></div>`, sh => {
     const fold = sh.querySelector('#up-fold'); const tagw = sh.querySelector('#up-tagw');
-    const syncTag = () => { tagw.hidden = (fold.querySelector('.on') || {}).dataset?.f !== 'utenze'; };
+    const syncTag = () => { tagw.hidden = (fold.querySelector('.on') || {}).dataset?.f !== 'utenze'; sh.querySelector('#up-duew').hidden = tagw.hidden; };
     fold.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { fold.querySelectorAll('[data-f]').forEach(c => c.classList.toggle('on', c === b)); syncTag(); });
     sh.querySelectorAll('#up-tag [data-k]').forEach(b => b.onclick = () => sh.querySelectorAll('#up-tag [data-k]').forEach(c => c.classList.toggle('on', c === b && !c.classList.contains('on'))));
     syncTag();
@@ -161,11 +176,12 @@ function openUpload(files, fid) {
       const folder = (fold.querySelector('.on') || {}).dataset?.f || docFolders()[0].id;
       const tag = folder === 'utenze' ? ((sh.querySelector('#up-tag .on') || {}).dataset?.k || null) : null;
       const date = sh.querySelector('#up-date').value || ymd(new Date());
+      const due = folder === 'utenze' ? (sh.querySelector('#up-due').value || null) : null;
       const saved = [];
       try {
         for (const f of files) {
           const data = new Blob([await f.arrayBuffer()], { type: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : 'application/octet-stream') });
-          const d = { id: DB.uid(), folder, title: one ? (sh.querySelector('#up-title').value.trim() || base(f.name)) : base(f.name), name: f.name, type: data.type, data, size: f.size, date, tag,
+          const d = { id: DB.uid(), folder, title: one ? (sh.querySelector('#up-title').value.trim() || base(f.name)) : base(f.name), name: f.name, type: data.type, data, size: f.size, date, tag, due,
             amount: one ? parsePrice(sh.querySelector('#up-amount').value) : null, notes: one ? sh.querySelector('#up-notes').value.trim() : '', by: meId(), createdAt: new Date().toISOString() };
           if (one && d.amount && sh.querySelector('#up-exp').checked) {
             const tl = tag ? (UT_TAGS.find(t => t[0] === tag) || [0, ''])[1] : '';
@@ -206,6 +222,8 @@ function viewDoc(id) {
       : isPdf(d) ? `<div class="dpdf"><iframe src="${url}#view=FitH" title="${esc(d.title || 'PDF')}"></iframe></div>`
       : `<div class="card"><p style="margin:0">${esc(d.name)} · ${fmtSize(d.size || 0)}</p></div>`}
     ${d.notes ? `<p class="vmeta" style="margin:8px 4px">${esc(d.notes)}</p>` : ''}
+    ${d.folder === 'utenze' || d.due ? `<div class="card ddview"><label class="f" style="margin:0"><span>Scadenza di pagamento</span><input id="dv-due" type="date" value="${esc(d.due || '')}"></label>
+      <label class="toggle"><span><b>Pagata</b><span class="vmeta">${docDue(d) ? esc(docDue(d).text.replace(/^./, c => c.toUpperCase())) : d.paid ? 'Non compare più tra quelle in scadenza' : 'Segnala quando l’avete pagata'}</span></span><input type="checkbox" id="dv-paid" ${d.paid ? 'checked' : ''}><i></i></label></div>` : ''}
     ${d.expenseId ? `<p class="vmeta" style="margin:8px 4px">Registrato nelle spese${S.expenses.some(e => e.id === d.expenseId) ? '' : ' (spesa poi eliminata)'}.</p>` : ''}
     <div class="actions" style="margin-top:10px"><a class="btn line" href="${url}" target="_blank" rel="noopener" id="dv-open">Apri</a><button class="btn dark" id="dv-save">${icon('download')} Salva o invia</button></div>
     <span class="f"><span>Sposta in</span></span>
@@ -213,6 +231,9 @@ function viewDoc(id) {
     <label class="f"><span>Nome</span><input id="dv-title" value="${esc(d.title || '')}"></label>
     <div class="actions"><button class="btn danger" id="dv-del">Elimina</button><button class="btn line" id="dv-back">Indietro</button></div>`, sh => {
     sh.querySelector('#dv-save').onclick = () => shareDoc(d);
+    const dueIn = sh.querySelector('#dv-due'); const paidIn = sh.querySelector('#dv-paid');
+    if (dueIn) dueIn.onchange = async () => { d.due = dueIn.value || null; await DB.put('docs', d); render(); viewDoc(id); };
+    if (paidIn) paidIn.onchange = async () => { d.paid = paidIn.checked; await DB.put('docs', d); render(); viewDoc(id); toast(d.paid ? 'Bolletta pagata' : 'Bolletta da pagare', 'happy'); };
     const keep = async () => {
       const t = sh.querySelector('#dv-title').value.trim(); const mv = (sh.querySelector('#dv-move .on') || {}).dataset?.f || d.folder;
       if ((t && t !== d.title) || mv !== d.folder) { d.title = t || d.title; d.folder = mv; await DB.put('docs', d); render(); }

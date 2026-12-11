@@ -5,6 +5,10 @@ const EXP_CATS = [['spesa', 'Spesa', 'arancio'], ['casa', 'Casa e bollette', 'az
 const ECAT = Object.fromEntries(EXP_CATS.map(([id, name, tint]) => [id, { name, tint }]));
 const ym = ds => ds.slice(0, 7);
 const r2 = n => Math.round(n * 100) / 100;
+// spesa nascosta: la vede solo chi l'ha inserita e non entra nei conti di casa
+const seesExp = e => !e.hidden || !e.owner || typeof meId !== 'function' || e.owner === meId();
+const visibleExpenses = () => (S.expenses || []).filter(seesExp);
+Object.assign(ICONS, { lock: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>' });
 
 // ---------- Dati ----------
 async function addExpense(e) {
@@ -50,7 +54,7 @@ function balances() {
   const people = S.profiles || [];
   const bal = Object.fromEntries(people.map(p => [p.id, 0]));
   for (const e of S.expenses) {
-    if (!(e.paidBy in bal)) continue;
+    if (!(e.paidBy in bal) || e.hidden) continue;
     bal[e.paidBy] += e.amount;
     if (e.split === 'half') { const share = (e.among || people.map(p => p.id)).filter(id => id in bal); share.forEach(id => { bal[id] -= e.amount / share.length; }); }
     else if (e.split in bal) bal[e.split] -= e.amount;
@@ -95,13 +99,14 @@ function openSettlements(debt) {
 function renderExpenses() {
   const today = ymd(new Date()); const month = ym(today);
   const now = new Date();
-  const monthExp = S.expenses.filter(e => ym(e.date) === month && e.category !== 'saldo');
+  const allExp = visibleExpenses();
+  const monthExp = allExp.filter(e => ym(e.date) === month && e.category !== 'saldo');
   const total = monthExp.reduce((s, e) => s + e.amount, 0);
   const debt = debtLine();
   const byCat = EXP_CATS.map(([id, name, tint]) => ({ id, name, tint, spent: monthExp.filter(e => e.category === id).reduce((s, e) => s + e.amount, 0), budget: S.budgets[id] || 0 }))
     .filter(c => c.spent || c.budget);
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1); const k = ymd(d).slice(0, 7);
-    return { k, label: d.toLocaleDateString('it-IT', { month: 'short' }), v: S.expenses.filter(e => ym(e.date) === k && e.category !== 'saldo').reduce((s, e) => s + e.amount, 0) }; });
+    return { k, label: d.toLocaleDateString('it-IT', { month: 'short' }), v: allExp.filter(e => ym(e.date) === k && e.category !== 'saldo').reduce((s, e) => s + e.amount, 0) }; });
   const maxM = Math.max(1, ...months.map(m => m.v));
   const prodSpend = {};
   for (const t of S.trips) for (const l of t.lines) if (l.price) prodSpend[l.name] = (prodSpend[l.name] || 0) + l.price;
@@ -132,8 +137,8 @@ function renderExpenses() {
     <h2 class="sec rowsec"><span>Spese fisse</span><button class="btn sm line" id="addFixed">${icon('plus')} Fissa</button></h2>
     <div class="card">${(S.fixed || []).length ? S.fixed.slice().sort((a, b) => a.day - b.day).map(f => `<button class="trip" data-fx="${f.id}"><span>${esc(f.title)}<span class="vmeta"> · il ${f.day} del mese · paga ${esc((person(f.paidBy) || { name: '—' }).name)}${f.lastMonth === month ? ' · registrata' : ''}</span></span><b>${eur(f.amount)}</b></button>`).join('') : '<p>Affitto, bollette, abbonamenti: si registrano da soli ogni mese.</p>'}</div>
     <h2 class="sec">Movimenti di ${monthName}</h2>
-    <div class="card">${S.expenses.filter(e => ym(e.date) === month).length ? S.expenses.filter(e => ym(e.date) === month).map(e => `
-      <button class="trip" data-exp="${e.id}"><span><i class="dot" style="background:var(--${(ECAT[e.category] || { tint: 'viola' }).tint}-ink)"></i> ${esc(e.title || (ECAT[e.category] || { name: 'Saldo' }).name)}<span class="vmeta"> · ${fromYmd(e.date).getDate()} ${monthName.slice(0, 3)} · ${esc((person(e.paidBy) || { name: '—' }).name)}${e.split === 'half' ? ', a metà' : e.category === 'saldo' ? '' : ', solo ' + esc((person(e.split) || { name: '' }).name)}${e.photo ? ' · scontrino' : ''}</span></span><b>${eur(e.amount)}</b></button>`).join('') : '<p>Ancora nessuna spesa questo mese.</p>'}</div>
+    <div class="card">${allExp.filter(e => ym(e.date) === month).length ? allExp.filter(e => ym(e.date) === month).map(e => `
+      <button class="trip" data-exp="${e.id}"><span><i class="dot" style="background:var(--${(ECAT[e.category] || { tint: 'viola' }).tint}-ink)"></i> ${esc(e.title || (ECAT[e.category] || { name: 'Saldo' }).name)}<span class="vmeta"> · ${fromYmd(e.date).getDate()} ${monthName.slice(0, 3)}${e.hidden ? ` · <span class="xhid">${icon('lock')} nascosta</span>` : ` · ${esc((person(e.paidBy) || { name: '—' }).name)}`}${e.hidden ? '' : e.split === 'half' ? ', a metà' : e.category === 'saldo' ? '' : ', solo ' + esc((person(e.split) || { name: '' }).name)}${e.photo ? ' · scontrino' : ''}</span></span><b>${eur(e.amount)}</b></button>`).join('') : '<p>Ancora nessuna spesa questo mese.</p>'}</div>
     ${typeof docsHTML === 'function' ? docsHTML() : ''}
     ${typeof receiptsHTML === 'function' ? receiptsHTML() : ''}
     ${topProd.length ? `<h2 class="sec">Su cosa spendiamo di più</h2><div class="card">${topProd.map(([n, v]) => `<div class="trip"><span>${esc(n)}</span><b>${eur(v)}</b></div>`).join('')}</div>` : ''}
@@ -171,20 +176,26 @@ function openExpense(e, prefill = {}) {
       <label class="f" style="grid-column:span 2"><span>Giorno</span><input id="x-date" type="date" value="${x.date}"></label>
     </div>
     <label class="f"><span>Categoria</span><select id="x-cat">${catOpts(x.category)}</select></label>
+    <label class="toggle xhidtog"><span><b>${icon('lock')} Spesa nascosta</b><span class="vmeta">La vedi solo tu${(S.profiles || []).length > 1 ? ': gli altri non la vedono e non entra in chi deve a chi' : ''}. Utile per un regalo a sorpresa.</span></span><input type="checkbox" id="x-hidden" ${x.hidden ? 'checked' : ''}><i></i></label>
+    <div id="x-share" ${x.hidden ? 'hidden' : ''}>
     ${payerSeg('x-paid', x.paidBy)}
     ${splitSeg('x-split', x.split)}
+    </div>
     <div class="actions"><button class="btn line" id="x-cancel">Annulla</button><button class="btn dark" id="x-save">Salva</button></div>
     ${e ? '<button class="btn danger block" id="x-del" style="margin-top:10px">Elimina</button>' : ''}
   `, sh => {
     segBind(sh.querySelector('#x-paid')); segBind(sh.querySelector('#x-split'));
+    const hid = sh.querySelector('#x-hidden');
+    hid.onchange = () => { sh.querySelector('#x-share').hidden = hid.checked; };
     sh.querySelector('#x-cancel').onclick = closeSheet;
     sh.querySelector('#x-save').onclick = async () => {
       const amount = parsePrice(sh.querySelector('#x-amount').value);
       if (amount == null) return toast('Inserisci l’importo', 'thinking');
       await addExpense({ ...x, id: e ? e.id : DB.uid(), title: sh.querySelector('#x-title').value.trim() || ECAT[sh.querySelector('#x-cat').value].name, amount,
         date: sh.querySelector('#x-date').value || x.date, category: sh.querySelector('#x-cat').value,
-        paidBy: segValue(sh.querySelector('#x-paid')), split: segValue(sh.querySelector('#x-split')) });
-      closeSheet(); render(); toast('Spesa salvata', 'happy');
+        paidBy: hid.checked ? meId() : segValue(sh.querySelector('#x-paid')), split: hid.checked ? meId() : segValue(sh.querySelector('#x-split')),
+        hidden: hid.checked, owner: hid.checked ? (x.owner || meId()) : null });
+      closeSheet(); render(); toast(hid.checked ? 'Spesa nascosta salvata: la vedi solo tu' : 'Spesa salvata', 'happy');
     };
     const tb = sh.querySelector('#x-trip'); if (tb) tb.onclick = () => openTrip(x.tripId, () => openExpense(e));
     const del = sh.querySelector('#x-del');
