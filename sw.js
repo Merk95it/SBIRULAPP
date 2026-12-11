@@ -1,5 +1,5 @@
 // Service worker: mette in cache l'app così funziona anche senza rete.
-const CACHE = 'sbirulapp-v24';
+const CACHE = 'sbirulapp-v25';
 const FILES = [
   './', 'index.html', 'styles.css', 'theme.js', 'db.js', 'cheddy.js', 'app.js', 'recipes.js', 'calendar.js', 'waste.js', 'wasteguide.js', 'expenses.js', 'home.js', 'notes.js', 'scenes.js', 'chat.js', 'receipts.js', 'docs.js', 'todo.js', 'qrcode.js', 'cards.js', 'config.js', 'sync.js', 'manifest.webmanifest',
   'img/peanut.webp', 'img/tortiglioni.webp', 'img/venere.webp', 'img/hero.webp', 'img/mutti.webp', 'img/mccain.webp', 'img/biraghi.webp',
