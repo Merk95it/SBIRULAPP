@@ -1,4 +1,4 @@
-// Alexa: la skill "Casa Cheddy" risponde sulle cose di casa.
+// Alexa: la skill "Cheddy" risponde sulle cose di casa.
 //
 // Alexa non riceve mai la chiave della casa. Se in una casa si accende Alexa, il telefono prepara
 // una copia a parte, solo con le sezioni scelte nel menu, e la manda al server (sbirulapp_alexa_put).
@@ -10,7 +10,7 @@
 ICONS.alexa = '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 15.5c.9-3.6 2-6 3.5-7.5 1.5 1.5 2.6 3.9 3.5 7.5M9.6 12.6h4.8"/>';
 
 const Alexa = (() => {
-  const SKILL = 'Casa Cheddy';
+  const SKILL = 'Cheddy';
   const SECS = [
     ['calendario', 'Calendario', 'Impegni e compleanni'],
     ['faccende', 'Faccende e raccolta', 'A chi tocca e quale sacco portare fuori'],

@@ -1,6 +1,6 @@
-# Skill Alexa "Casa Cheddy"
+# Skill Alexa "Cheddy"
 
-Alexa risponde sulle cose di casa: "Alexa, chiedi a casa cheddy cosa si mangia stasera".
+Alexa risponde sulle cose di casa: "Alexa, chiedi a cheddy cosa si mangia stasera".
 
 ## Cosa può leggere Alexa
 Solo una copia che i telefoni preparano con le sezioni accese nel menu profilo → Alexa:
@@ -29,7 +29,7 @@ La chiave della casa non lascia mai i telefoni: la copia per Alexa è un'altra c
 4. Edge Functions → Secrets → aggiungi `ALEXA_CLIENT_ID` (es. `casa-cheddy`) e `ALEXA_CLIENT_SECRET` (una password lunga inventata).
 
 ### 2. Console Alexa (developer.amazon.com, stesso account Amazon dell'Echo)
-1. Create Skill → nome "Casa Cheddy", lingua **Italian (IT)**, tipo **Other → Custom**, hosting **Alexa-hosted (Node.js)**, template "Start from scratch".
+1. Create Skill → nome "Cheddy", lingua **Italian (IT)**, tipo **Other → Custom**, hosting **Alexa-hosted (Node.js)**, template "Start from scratch".
 2. Build → Interaction Model → **JSON Editor** → incolla `alexa/skill-package/interactionModels/custom/it-IT.json` → Save → Build skill.
 3. Code → apri `lambda/index.js`, sostituisci tutto con `alexa/lambda/index.js` → Save → Deploy.
 4. Build → Tools → **Account Linking**: attiva "Do you allow users to link..." e compila:
@@ -41,7 +41,7 @@ La chiave della casa non lascia mai i telefoni: la copia per Alexa è un'altra c
    - Scope: `casa`
    - Save.
 5. In SBIRULAPP: menu profilo → Alexa → accendi "Alexa può rispondere".
-6. App Alexa sul telefono → Altro → Skill e giochi → Le tue skill → Sviluppatore → Casa Cheddy → Attiva → accedi con l'account SBIRULAPP → Collega.
+6. App Alexa sul telefono → Altro → Skill e giochi → Le tue skill → Sviluppatore → Cheddy → Attiva → accedi con l'account SBIRULAPP → Collega.
 
 Finché la skill è in prova funziona sugli Echo collegati al tuo account Amazon.
 
