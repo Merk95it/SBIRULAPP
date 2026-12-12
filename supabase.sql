@@ -295,6 +295,10 @@ language sql stable security definer set search_path = public as $$
   where public.sbirulapp_is_member(p_house);
 $$;
 
+-- La funzione "alexa" (server) legge queste tabelle con la chiave di servizio.
+grant select on public.members to service_role;
+grant select, insert, update, delete on public.alexa_snapshots, public.alexa_codes, public.alexa_tokens to service_role;
+
 do $$
 declare f text;
 begin
