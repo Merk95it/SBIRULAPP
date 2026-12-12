@@ -259,7 +259,7 @@ const Sync = (() => {
 
   return {
     configured, active, hasHouse, status, attach, createHouse, joinHouse, renewInvite, members, leaveHouse, forget, now: run,
-    houseName: () => (st ? st.name : ''), invite: () => (st ? st.invite : ''), inviteLink,
+    houseName: () => (st ? st.name : ''), houseId: () => (st ? st.house : null), invite: () => (st ? st.invite : ''), inviteLink,
     started: () => { appReady = true; },
     pending: () => Object.keys(out).length,
     error: () => error, skipped: () => skipped,

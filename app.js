@@ -966,6 +966,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (typeof refreshHeader === 'function') refreshHeader();
   render();
   if (typeof Sync !== 'undefined') Sync.started();
+  if (typeof Alexa !== 'undefined') Alexa.start();
   if (typeof Chat !== 'undefined') { Chat.init(); setTimeout(Chat.announce, 1200); }
   if (typeof Tour !== 'undefined') Tour.auto();
   if (typeof checkNotifications === 'function') setTimeout(checkNotifications, 1500);

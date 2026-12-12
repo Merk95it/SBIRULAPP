@@ -1,0 +1,747 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "casa cheddy",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": [
+            "aiuto",
+            "cosa posso chiederti",
+            "cosa sai fare"
+          ]
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "RiepilogoIntent",
+          "slots": [
+            {
+              "name": "data",
+              "type": "AMAZON.DATE"
+            }
+          ],
+          "samples": [
+            "cosa c'è {data}",
+            "cosa abbiamo {data}",
+            "com'è la giornata {data}",
+            "il riepilogo di {data}",
+            "riepilogo di {data}",
+            "cosa succede {data}",
+            "com'è la giornata",
+            "il riepilogo",
+            "riepilogo",
+            "cosa c'è oggi",
+            "cosa abbiamo oggi"
+          ]
+        },
+        {
+          "name": "AgendaIntent",
+          "slots": [
+            {
+              "name": "data",
+              "type": "AMAZON.DATE"
+            }
+          ],
+          "samples": [
+            "che impegni abbiamo {data}",
+            "che impegni ci sono {data}",
+            "cosa c'è in calendario {data}",
+            "cosa abbiamo in programma {data}",
+            "cosa c'è in agenda {data}",
+            "quali appuntamenti abbiamo {data}",
+            "gli appuntamenti di {data}",
+            "che impegni abbiamo",
+            "cosa c'è in calendario",
+            "cosa abbiamo in programma",
+            "il calendario",
+            "l'agenda",
+            "cosa c'è in calendario per {data}",
+            "che impegni ho {data}",
+            "che impegni ho"
+          ]
+        },
+        {
+          "name": "CompleanniIntent",
+          "slots": [],
+          "samples": [
+            "quando è il prossimo compleanno",
+            "chi compie gli anni",
+            "il prossimo compleanno",
+            "ci sono compleanni",
+            "chi fa il compleanno"
+          ]
+        },
+        {
+          "name": "PastiIntent",
+          "slots": [
+            {
+              "name": "data",
+              "type": "AMAZON.DATE"
+            },
+            {
+              "name": "pasto",
+              "type": "PASTO"
+            }
+          ],
+          "samples": [
+            "cosa si mangia {pasto}",
+            "cosa mangiamo {pasto}",
+            "cosa si mangia a {pasto}",
+            "cosa mangiamo a {pasto}",
+            "cosa c'è a {pasto}",
+            "cosa c'è per {pasto}",
+            "cosa c'è da mangiare {pasto}",
+            "cosa si mangia {data} a {pasto}",
+            "cosa mangiamo {data} a {pasto}",
+            "cosa c'è {data} a {pasto}",
+            "cosa si mangia {data}",
+            "cosa mangiamo {data}",
+            "cosa c'è da mangiare {data}",
+            "cosa si mangia",
+            "cosa mangiamo",
+            "cosa c'è da mangiare",
+            "cosa dice la dieta",
+            "cosa dice la dieta {data}",
+            "cosa dice la dieta a {pasto}",
+            "cosa prevede la dieta {pasto}",
+            "il menù di {data}",
+            "il piano pasti di {data}"
+          ]
+        },
+        {
+          "name": "DispensaIntent",
+          "slots": [],
+          "samples": [
+            "cosa manca",
+            "cosa manca in dispensa",
+            "cosa è finito",
+            "cosa sta finendo",
+            "cosa c'è da ricomprare",
+            "com'è la dispensa",
+            "cosa manca in casa",
+            "cosa abbiamo finito"
+          ]
+        },
+        {
+          "name": "ListaSpesaIntent",
+          "slots": [],
+          "samples": [
+            "cosa c'è nella lista della spesa",
+            "la lista della spesa",
+            "cosa devo comprare",
+            "cosa dobbiamo comprare",
+            "cosa bisogna comprare",
+            "cosa c'è da comprare",
+            "leggi la lista della spesa",
+            "cosa prendo al supermercato"
+          ]
+        },
+        {
+          "name": "ProdottoIntent",
+          "slots": [
+            {
+              "name": "prodotto",
+              "type": "PRODOTTO"
+            }
+          ],
+          "samples": [
+            "abbiamo {prodotto}",
+            "abbiamo ancora {prodotto}",
+            "c'è ancora {prodotto}",
+            "c'è {prodotto}",
+            "è finito {prodotto}",
+            "è finita {prodotto}",
+            "sono finiti {prodotto}",
+            "se c'è {prodotto}",
+            "se abbiamo {prodotto}",
+            "quanto {prodotto} c'è",
+            "abbiamo del {prodotto}",
+            "abbiamo della {prodotto}",
+            "abbiamo il {prodotto}",
+            "abbiamo la {prodotto}",
+            "abbiamo le {prodotto}",
+            "abbiamo i {prodotto}",
+            "c'è il {prodotto}",
+            "c'è la {prodotto}"
+          ]
+        },
+        {
+          "name": "RaccoltaIntent",
+          "slots": [
+            {
+              "name": "data",
+              "type": "AMAZON.DATE"
+            }
+          ],
+          "samples": [
+            "che sacco porto fuori {data}",
+            "che sacco si porta fuori {data}",
+            "quale sacco devo portare fuori {data}",
+            "cosa si porta fuori {data}",
+            "che rifiuti si portano fuori {data}",
+            "che raccolta c'è {data}",
+            "cosa passa {data}",
+            "che sacco porto fuori",
+            "cosa si porta fuori stasera",
+            "cosa si porta fuori",
+            "che raccolta c'è",
+            "quale spazzatura si butta {data}",
+            "che spazzatura si butta",
+            "che bidone metto fuori {data}",
+            "che bidone metto fuori"
+          ]
+        },
+        {
+          "name": "FaccendeIntent",
+          "slots": [
+            {
+              "name": "data",
+              "type": "AMAZON.DATE"
+            },
+            {
+              "name": "faccenda",
+              "type": "FACCENDA"
+            }
+          ],
+          "samples": [
+            "a chi tocca {faccenda}",
+            "a chi tocca il {faccenda}",
+            "a chi tocca la {faccenda}",
+            "chi deve fare {faccenda}",
+            "chi deve fare il {faccenda}",
+            "chi deve fare la {faccenda}",
+            "di chi è il turno {faccenda}",
+            "di chi è il turno del {faccenda}",
+            "di chi è il turno della {faccenda}",
+            "quando tocca {faccenda}",
+            "che faccende ci sono {data}",
+            "quali faccende ci sono {data}",
+            "che faccende ci sono",
+            "quali faccende ci sono",
+            "cosa c'è da fare in casa {data}",
+            "cosa c'è da fare in casa",
+            "le faccende di {data}",
+            "le faccende"
+          ]
+        },
+        {
+          "name": "PromemoriaIntent",
+          "slots": [],
+          "samples": [
+            "quali promemoria ci sono",
+            "ci sono promemoria",
+            "i promemoria",
+            "leggi i promemoria",
+            "cosa c'è da fare",
+            "le cose da fare",
+            "cosa dobbiamo fare",
+            "quali sono le cose da fare",
+            "cosa mi hanno lasciato"
+          ]
+        },
+        {
+          "name": "BolletteIntent",
+          "slots": [
+            {
+              "name": "bolletta",
+              "type": "BOLLETTA"
+            }
+          ],
+          "samples": [
+            "quando scade la bolletta",
+            "quando scadono le bollette",
+            "ci sono bollette in scadenza",
+            "ci sono bollette da pagare",
+            "quali bollette scadono",
+            "le scadenze delle bollette",
+            "quando scade la bolletta {bolletta}",
+            "quando scade la bolletta della {bolletta}",
+            "quando scade la bolletta del {bolletta}",
+            "quando scade la bolletta dell'{bolletta}",
+            "quando scade la bolletta di {bolletta}",
+            "quando si paga la {bolletta}",
+            "quando si paga il {bolletta}",
+            "le scadenze"
+          ]
+        },
+        {
+          "name": "SpeseIntent",
+          "slots": [],
+          "samples": [
+            "chi deve soldi",
+            "chi deve soldi a chi",
+            "come siamo messi con i conti",
+            "come siamo messi con le spese",
+            "chi deve pagare",
+            "il saldo",
+            "qual è il saldo",
+            "i conti di casa",
+            "siamo pari",
+            "quanto devo",
+            "chi è in debito"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "PASTO",
+          "values": [
+            {
+              "name": {
+                "value": "colazione",
+                "synonyms": [
+                  "a colazione",
+                  "stamattina"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "spuntino",
+                "synonyms": [
+                  "lo spuntino",
+                  "a metà mattina"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "pranzo",
+                "synonyms": [
+                  "a pranzo",
+                  "mezzogiorno",
+                  "oggi a pranzo"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "merenda",
+                "synonyms": [
+                  "a merenda",
+                  "il pomeriggio"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "cena",
+                "synonyms": [
+                  "stasera",
+                  "a cena",
+                  "questa sera",
+                  "stanotte"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PRODOTTO",
+          "values": [
+            {
+              "name": {
+                "value": "latte",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "pane",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "uova",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "pasta",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "riso",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "burro",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "zucchero",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "farina",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "caffè",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "olio",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "sale",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "acqua",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "biscotti",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "yogurt",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "formaggio",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "parmigiano",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "mozzarella",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "prosciutto",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "pomodori",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "passata",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "tonno",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "carne",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "pollo",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "pesce",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "frutta",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "verdura",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "insalata",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "patate",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "cipolle",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "aglio",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "banane",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "mele",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "carta igienica",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "detersivo",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "sapone",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "shampoo",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "dentifricio",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "sacchetti",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "cibo per cane",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "crocchette",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "birra",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "vino",
+                "synonyms": []
+              }
+            }
+          ]
+        },
+        {
+          "name": "FACCENDA",
+          "values": [
+            {
+              "name": {
+                "value": "spazzatura",
+                "synonyms": [
+                  "rifiuti",
+                  "la spazzatura",
+                  "portare fuori la spazzatura"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "bagno",
+                "synonyms": [
+                  "pulire il bagno",
+                  "il bagno"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "cucina",
+                "synonyms": [
+                  "pulire la cucina"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "pavimenti",
+                "synonyms": [
+                  "lavare i pavimenti",
+                  "aspirapolvere",
+                  "pulire per terra"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "lavatrice",
+                "synonyms": [
+                  "fare la lavatrice",
+                  "bucato",
+                  "stendere"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "lavastoviglie",
+                "synonyms": [
+                  "svuotare la lavastoviglie",
+                  "piatti",
+                  "lavare i piatti"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "spesa",
+                "synonyms": [
+                  "fare la spesa"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "cane",
+                "synonyms": [
+                  "portare fuori il cane",
+                  "passeggiata"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "BOLLETTA",
+          "values": [
+            {
+              "name": {
+                "value": "luce",
+                "synonyms": [
+                  "elettricità",
+                  "corrente",
+                  "enel"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "gas",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "acqua",
+                "synonyms": []
+              }
+            },
+            {
+              "name": {
+                "value": "internet",
+                "synonyms": [
+                  "wifi",
+                  "fibra",
+                  "telefono"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "rifiuti",
+                "synonyms": [
+                  "tari",
+                  "tassa rifiuti"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "condominio",
+                "synonyms": [
+                  "spese condominiali"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

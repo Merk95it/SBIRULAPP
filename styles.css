@@ -446,6 +446,21 @@ button.trip:last-child { border-bottom: 0; }
 .toggle input:checked + i { background: var(--ink); }
 .toggle input:checked + i::after { transform: translateX(20px); }
 .toggle input:focus-visible + i { outline: 2px solid rgba(170, 145, 245, .8); outline-offset: 2px; }
+/* sottomenu a tendina nel menu profilo */
+.fold { margin: 14px 0 12px; }
+.fold-head { width: 100%; display: grid; grid-template-columns: 40px 1fr 28px; gap: 12px; align-items: center; text-align: left; padding: 12px 14px;
+  background: var(--glass-strong); border: 1px solid var(--edge); border-radius: var(--r-lg); color: inherit; font: inherit; cursor: pointer;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.fold-head b { display: block; font-weight: 600; font-size: 15px; }
+.fold-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.fold-ic svg { width: 22px; height: 22px; }
+.fold-arrow { display: grid; place-items: center; transition: transform .22s ease; transform: rotate(90deg); }
+.fold-arrow svg { width: 20px; height: 20px; }
+.fold.open .fold-arrow { transform: rotate(-90deg); }
+.fold-body { display: none; padding-top: 10px; }
+.fold.open .fold-body { display: block; animation: foldIn .2s ease-out; }
+@keyframes foldIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.toggle.off { opacity: .45; }
 .photo-pick.round-pick { width: 132px; aspect-ratio: 1; border-radius: 50%; margin: 0 auto 14px; }
 .photo-pick.round-pick .pp span { font-size: 12.5px; }
 .ev.withpic { grid-template-columns: 56px 70px 1fr; }
