@@ -1,4 +1,4 @@
-// SBIRULAPP: ponte tra la skill Alexa "Casa Cheddy" e i dati della casa.
+// SBIRULAPP: ponte tra la skill Alexa "Cheddy" e i dati della casa.
 //
 // Due indirizzi:
 //  POST .../functions/v1/alexa/token  collegamento account (OAuth 2, lo chiama Amazon)

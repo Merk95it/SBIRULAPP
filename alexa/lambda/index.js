@@ -1,4 +1,4 @@
-// Skill Alexa "Casa Cheddy" per SBIRULAPP (Alexa-hosted, Node.js). Nessuna libreria esterna.
+// Skill Alexa "Cheddy" per SBIRULAPP (Alexa-hosted, Node.js). Nessuna libreria esterna.
 // Legge la copia per Alexa della casa collegata dalla funzione Supabase "alexa" e risponde in italiano.
 'use strict';
 const https = require('https');
@@ -6,7 +6,7 @@ const https = require('https');
 // Indirizzo della funzione Supabase (progetto di SBIRULAPP)
 const DATA_URL = 'https://demzwayuqsadonlejmkf.supabase.co/functions/v1/alexa/data';
 const TZ = 'Europe/Rome';
-const SKILL = 'Casa Cheddy';
+const SKILL = 'Cheddy';
 
 // ---------- risposta ----------
 const ssml = s => '<speak>' + String(s).replace(/&/g, ' e ').replace(/[<>]/g, ' ') + '</speak>';
