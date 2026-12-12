@@ -222,6 +222,7 @@ function openProfileMenu() {
       ${NOTIFY.map(([k, t, d]) => `<label class="toggle"><span><b>${t}</b><span class="vmeta">${d}</span></span><input type="checkbox" data-n="${k}" ${prefs[k] ? 'checked' : ''}><i></i></label>`).join('')}
     </div>
     <p class="vmeta" style="margin:-4px 6px 12px">${perm === 'granted' ? 'Notifiche del telefono attive.' : perm === 'denied' ? 'Le notifiche sono bloccate nelle impostazioni dell’iPhone: le vedrai dentro l’app.' : 'Arrivano quando apri l’app. Sull’iPhone servono l’app installata nella schermata Home e il tuo permesso.'} Ad app chiusa non arrivano ancora.</p>
+    ${typeof Tour !== 'undefined' ? `<button class="btn line block" id="pm-tour" style="margin-bottom:12px;display:flex;align-items:center;justify-content:center;gap:8px;overflow:hidden"><span style="display:inline-flex;margin:-14px 0 -14px -8px">${Cheddy({ mood: 'wink', size: 40 })}</span>Rivedi il tutorial</button>` : ''}
     ${typeof Auth !== 'undefined' && Auth.user() ? `<div class="sub">Account</div>
     <div class="card" style="padding:12px 16px"><div class="vname">@${esc(Auth.username())}</div><div class="vmeta">${esc(Auth.email())}</div>
       <button class="btn line block" id="pm-logout" style="margin-top:10px">Esci dall’account</button></div>` : ''}
@@ -239,6 +240,7 @@ function openProfileMenu() {
     });
     sh.querySelector('#pm-settings').onclick = openSettings;
     const ps2 = sh.querySelector('#pm-sync'); if (ps2) ps2.onclick = openShareSheet;
+    const tb = sh.querySelector('#pm-tour'); if (tb) tb.onclick = () => { closeSheet(); Tour.start(); };
     const lo = sh.querySelector('#pm-logout'); if (lo) lo.onclick = () => Gate.logout(true);
     segBind(sh.querySelector('#themeSeg'), setTheme);
     sh.querySelectorAll('[data-sec]').forEach(box => box.onchange = () => {

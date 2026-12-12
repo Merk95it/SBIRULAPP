@@ -144,10 +144,29 @@ const Gate = (() => {
     if (document.getElementById('gate-css')) return;
     const st = document.createElement('style'); st.id = 'gate-css';
     st.textContent = `
-      #gate { position: fixed; inset: 0; z-index: 90; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      #gate { position: fixed; inset: 0; z-index: 90; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+        display: flex; flex-direction: column;
         background: var(--bg, #f6f5fb); padding: calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 24px); }
-      #gate .g-wrap { max-width: 440px; margin: 0 auto; }
-      #gate .g-hero { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; }
+      #gate .g-wrap { max-width: 440px; width: 100%; margin: auto; }
+      #gate .g-wrap.in { animation: g-in .45s ease-out both; }
+      @keyframes g-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+      #gate .g-hero { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; padding-right: 92px; min-height: 120px; }
+      /* Cheddy che entra da destra e guarda i campi */
+      #gate .g-peek { position: fixed; right: 0; top: 30%; z-index: 2; width: 112px; height: 120px; transform: translateX(130%); pointer-events: none; }
+      #gate .g-peek.on { animation: g-peek-in 1.1s cubic-bezier(.3,1.4,.5,1) .25s forwards; }
+      @keyframes g-peek-in { 0% { transform: translateX(130%); } 70% { transform: translateX(-4%); } 100% { transform: translateX(0); } }
+      #gate .g-peek .pk { position: absolute; width: 136px; height: 109px; left: 4px; top: 6px; transform: rotate(-16deg); transform-origin: 100% 100%; }
+      #gate .g-peek svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 -4px 6px rgba(70,35,0,.22)); }
+      #gate .g-peek svg g { transform-box: fill-box; }
+      #gate .g-peek .pk-head { transform-origin: 50% 100%; transition: transform .45s ease; }
+      #gate .g-peek .pk-pupils { transition: transform .25s ease; }
+      #gate .g-peek .pk-eyes { transform-origin: 50% 50%; animation: g-blink 4.6s infinite 1.6s; }
+      #gate .g-peek .pk-lids { opacity: 0; transition: opacity .2s; }
+      #gate .g-peek.shy .pk-lids { opacity: 1; } #gate .g-peek.shy .pk-eyes { opacity: 0; }
+      #gate .g-peek.shy .pk-paws { transform: translateY(-24px); }
+      #gate .g-peek .pk-paws { transition: transform .3s ease; }
+      @keyframes g-blink { 0%, 92%, 96%, 100% { transform: scaleY(1); } 94% { transform: scaleY(.1); } }
+      @media (prefers-reduced-motion: reduce) { #gate .g-peek.on { animation: none; transform: none; } #gate .g-wrap.in, #gate .g-peek .pk-eyes { animation: none; } }
       #gate .g-hero h1 { font-size: 30px; line-height: 1.05; margin: 0; letter-spacing: -.5px; }
       #gate .g-hero p { margin: 6px 0 0; color: var(--muted); }
       #gate .g-link { background: none; border: 0; color: var(--ink); text-decoration: underline; font: inherit; font-size: 14.5px; padding: 10px 4px; display: block; margin: 4px auto 0; }
@@ -162,16 +181,77 @@ const Gate = (() => {
     document.head.appendChild(st);
   }
 
+  const PEEK = `<div class="pk"><svg viewBox="0 0 100 80" aria-hidden="true">
+    <g class="pk-head">
+      <ellipse cx="20" cy="46" rx="11" ry="20" fill="#A9692F" transform="rotate(18 20 46)"/>
+      <ellipse cx="80" cy="46" rx="11" ry="20" fill="#A9692F" transform="rotate(-18 80 46)"/>
+      <ellipse cx="50" cy="56" rx="32" ry="30" fill="#DDA65E"/>
+      <ellipse cx="40" cy="38" rx="12" ry="5" fill="#fff" opacity=".2" transform="rotate(-16 40 38)"/>
+      <ellipse cx="50" cy="68" rx="15" ry="10" fill="#F6DDB0"/>
+      <ellipse cx="30" cy="62" rx="5" ry="3.4" fill="#F59E8B" opacity=".55"/><ellipse cx="70" cy="62" rx="5" ry="3.4" fill="#F59E8B" opacity=".55"/>
+      <g class="pk-eyes"><ellipse cx="39" cy="51" rx="5" ry="5.8" fill="#2A1E17"/><ellipse cx="61" cy="51" rx="5" ry="5.8" fill="#2A1E17"/>
+        <g class="pk-pupils"><circle cx="40.6" cy="48.8" r="1.9" fill="#fff"/><circle cx="62.6" cy="48.8" r="1.9" fill="#fff"/></g></g>
+      <g class="pk-lids"><path d="M33 51 Q39 55 45 51 M55 51 Q61 55 67 51" stroke="#2A1E17" stroke-width="2.6" fill="none" stroke-linecap="round"/></g>
+      <ellipse cx="50" cy="62" rx="6.5" ry="4.6" fill="#2A1E17"/><ellipse cx="48" cy="60.6" rx="2" ry="1.1" fill="#fff" opacity=".6"/>
+    </g>
+    <g class="pk-paws"><ellipse cx="25" cy="76" rx="11" ry="7.5" fill="#F0C78A"/><path d="M20 79v3M25 80v3M30 79v3" stroke="#B97B40" stroke-width="2" stroke-linecap="round"/>
+      <ellipse cx="75" cy="76" rx="11" ry="7.5" fill="#F0C78A"/><path d="M70 79v3M75 80v3M80 79v3" stroke="#B97B40" stroke-width="2" stroke-linecap="round"/></g>
+  </svg></div>`;
+  let peek = null;
+
+  // Cheddy guarda il punto (x, y) dello schermo: occhi e testa si girano verso lì
+  function lookAt(x, y) {
+    if (!peek) return;
+    const r = peek.getBoundingClientRect();
+    const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.45;
+    const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1;
+    const ux = dx / d, uy = dy / d;
+    peek.querySelector('.pk-pupils').style.transform = `translate(${(ux * 2.8).toFixed(2)}px, ${(uy * 2.8).toFixed(2)}px)`;
+    const ang = Math.max(-12, Math.min(12, -uy * 10 + (ux < 0 ? -2 : 2)));
+    peek.querySelector('.pk-head').style.transform = `rotate(${ang.toFixed(1)}deg)`;
+  }
+  function lookAtEl(t) { if (!t) return; const r = t.getBoundingClientRect(); lookAt(r.left + Math.min(r.width * 0.35, 120), r.top + r.height / 2); }
+  function placePeek() {
+    if (!peek || !el) return;
+    const h = el.querySelector('.g-hero');
+    const top = h ? h.getBoundingClientRect().bottom - 138 : window.innerHeight * 0.3;
+    peek.style.top = Math.max(8, top) + 'px';
+    lookAtEl(el.querySelector('input, .btn'));
+  }
+  function bindLook(root) {
+    root.querySelectorAll('input').forEach(i => {
+      const shy = i.type === 'password' || i.dataset.pw;
+      i.addEventListener('focus', () => { peek && peek.classList.toggle('shy', !!(shy && i.type === 'password')); lookAtEl(i); });
+      i.addEventListener('input', () => { if (i.type !== 'password') { const r = i.getBoundingClientRect(); const pct = Math.min(1, (i.value.length * 8.5) / r.width); lookAt(r.left + 14 + pct * (r.width - 28), r.top + r.height / 2); } });
+      i.addEventListener('blur', () => { peek && peek.classList.remove('shy'); });
+      if (shy) i.dataset.pw = '1';
+    });
+    root.querySelectorAll('[data-eye]').forEach(b => b.addEventListener('click', () => {
+      const i = root.querySelector('#' + b.dataset.eye); if (peek) peek.classList.toggle('shy', i.type === 'password' && document.activeElement === i);
+    }));
+  }
+
   function show(html, bind) {
     css();
-    if (!el) { el = document.createElement('div'); el.id = 'gate'; document.body.appendChild(el); }
-    el.innerHTML = `<div class="g-wrap">${html}</div>`;
+    if (!el) {
+      el = document.createElement('div'); el.id = 'gate';
+      peek = document.createElement('div'); peek.className = 'g-peek'; peek.innerHTML = PEEK;
+      document.body.appendChild(el);
+      el.addEventListener('scroll', placePeek, { passive: true });
+      window.addEventListener('resize', placePeek);
+    }
+    el.innerHTML = `<div class="g-wrap in">${html}</div>`;
+    el.appendChild(peek);
     el.scrollTop = 0;
     if (typeof bindPhotoPicker === 'function') bindPhotoPicker(el);
     bind(el);
+    bindLook(el);
+    peek.classList.remove('shy');
+    requestAnimationFrame(() => { placePeek(); peek.classList.add('on'); });
   }
-  function close() { if (el) { el.remove(); el = null; } }
-  const hero = (title, sub, mood = 'happy') => `<div class="g-hero"><div style="flex:1"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${typeof ch === 'function' ? ch(mood, 'none', 96) : ''}</div>`;
+  function close() { if (el) { el.remove(); el = null; peek = null; window.removeEventListener('resize', placePeek); } }
+  // Il titolo lascia spazio a destra: lì si affaccia Cheddy
+  const hero = (title, sub) => `<div class="g-hero"><div style="flex:1"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div></div>`;
   const err = (root, msg) => { const e = root.querySelector('.g-err'); if (e) { e.textContent = msg; e.hidden = !msg; } };
   const pwField = (id, label, auto) => `<label class="f g-pw"><span>${label}</span><input id="${id}" type="password" autocomplete="${auto}" minlength="8"><button type="button" data-eye="${id}">Mostra</button></label>`;
   function eyes(root) {
