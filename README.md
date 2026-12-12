@@ -33,4 +33,4 @@ La funzione apre la pagina, legge la scheda ricetta (schema.org Recipe) e restit
 Menu profilo → Alexa: la skill "Cheddy" risponde su calendario, pasti, dispensa, faccende, promemoria e scadenze. Istruzioni in `alexa/README.md`.
 
 ## File
-`index.html`, `styles.css`, `app.js` e un file per sezione, `db.js` (IndexedDB), `auth.js` (account e accesso), `sync.js` (casa condivisa), `qrcode.js` (QR code), `config.js` (server), `sw.js` (offline), `supabase.sql` (database), `alexa.js` + `alexa/` (skill Alexa).
+`index.html`, `styles.css`, `app.js` e un file per sezione, `db.js` (IndexedDB), `auth.js` (account e accesso), `sync.js` (casa condivisa), `qrcode.js` (QR code), `config.js` (server), `sw.js` (offline), `supabase.sql` (database), `alexa.js` + `alexa/` + `supabase/functions/alexa` (skill Alexa).
