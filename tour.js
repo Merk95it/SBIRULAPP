@@ -178,7 +178,10 @@ const Tour = (() => {
   }
 
   // Primo avvio dopo accesso e profilo: parte da solo, una volta per account su questo telefono.
-  function auto() { if (!seen()) setTimeout(start, 700); }
+  function auto() {
+    let alexa = null; try { alexa = sessionStorage.getItem('sbirulapp-alexa-link'); } catch (e) { /* ignora */ }
+    if (!seen() && !alexa) setTimeout(start, 700); // durante il collegamento di Alexa il tutorial aspetta
+  }
 
   // Fondo della home: Guarda il tutorial ed Esci
   function footHTML() {

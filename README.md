@@ -29,5 +29,8 @@ Per attivarla, una volta sola:
 
 La funzione apre la pagina, legge la scheda ricetta (schema.org Recipe) e restituisce nome, tempi, porzioni, kcal, ingredienti, passaggi e foto. Non salva nulla.
 
+## Alexa
+Menu profilo → Alexa: la skill "Casa Cheddy" risponde su calendario, pasti, dispensa, faccende, promemoria e scadenze. Istruzioni in `alexa/README.md`.
+
 ## File
-`index.html`, `styles.css`, `app.js` e un file per sezione, `db.js` (IndexedDB), `auth.js` (account e accesso), `sync.js` (casa condivisa), `qrcode.js` (QR code), `config.js` (server), `sw.js` (offline), `supabase.sql` (database).
+`index.html`, `styles.css`, `app.js` e un file per sezione, `db.js` (IndexedDB), `auth.js` (account e accesso), `sync.js` (casa condivisa), `qrcode.js` (QR code), `config.js` (server), `sw.js` (offline), `supabase.sql` (database), `alexa.js` + `alexa/` (skill Alexa).

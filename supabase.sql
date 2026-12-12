@@ -139,9 +139,12 @@ create or replace function public.sbirulapp_leave(p_house text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   delete from public.members where household::text = p_house and user_id = auth.uid();
+  if to_regclass('public.alexa_tokens') is not null then
+    execute 'delete from public.alexa_tokens where household::text = $1 and user_id = $2' using p_house, auth.uid();
+  end if;
   if not exists (select 1 from public.members where household::text = p_house) then
     delete from public.records where household = p_house;
-    delete from public.households where id::text = p_house;
+    delete from public.households where id::text = p_house;  -- con la casa spariscono anche i dati per Alexa
   end if;
 end;
 $$;
@@ -213,3 +216,92 @@ end $$;
 grant execute on function public.sbirulapp_username_free(text) to anon;
 grant execute on function public.sbirulapp_email_for(text) to anon;
 revoke all on function public.sbirulapp_new_user() from public, anon, authenticated;
+
+-- ---------- Alexa ----------
+-- Alexa non riceve la chiave della casa. Quando in una casa si accende "Alexa", il telefono prepara
+-- una copia a parte con solo le sezioni scelte (calendario, faccende, pasti, dispensa, promemoria,
+-- scadenze delle bollette senza importi, saldo spese) e la manda qui. La skill la legge con un
+-- gettone personale che si ottiene collegando l'account dall'app Alexa (funzione "alexa").
+create table if not exists public.alexa_snapshots (
+  household  uuid primary key references public.households on delete cascade,
+  data       jsonb not null,
+  updated_at timestamptz not null default now(),
+  updated_by uuid references auth.users on delete set null
+);
+create table if not exists public.alexa_codes (
+  code_hash    text primary key,             -- impronta del codice usa e getta
+  household    uuid not null references public.households on delete cascade,
+  user_id      uuid not null references auth.users on delete cascade,
+  redirect_uri text not null,
+  expires_at   timestamptz not null
+);
+create table if not exists public.alexa_tokens (
+  token_hash text primary key,               -- impronta del gettone (il gettone vero lo ha solo Alexa)
+  kind       text not null check (kind in ('access', 'refresh')),
+  household  uuid not null references public.households on delete cascade,
+  user_id    uuid not null references auth.users on delete cascade,
+  expires_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.alexa_snapshots enable row level security;
+alter table public.alexa_codes enable row level security;
+alter table public.alexa_tokens enable row level security;
+revoke all on public.alexa_snapshots from anon, authenticated;
+revoke all on public.alexa_codes from anon, authenticated;
+revoke all on public.alexa_tokens from anon, authenticated;
+
+create or replace function public.sbirulapp_alexa_put(p_house text, p_data jsonb)
+returns timestamptz language plpgsql security definer set search_path = public as $$
+declare t timestamptz := now();
+begin
+  if not public.sbirulapp_is_member(p_house) then raise exception 'non sei in questa casa'; end if;
+  if length(p_data::text) > 300000 then raise exception 'dati per Alexa troppo grandi'; end if;
+  insert into public.alexa_snapshots (household, data, updated_at, updated_by)
+  values (p_house::uuid, p_data, t, auth.uid())
+  on conflict (household) do update set data = excluded.data, updated_at = t, updated_by = auth.uid();
+  return t;
+end;
+$$;
+
+-- Spegne Alexa per la casa: cancella la copia e scollega tutti i dispositivi Alexa.
+create or replace function public.sbirulapp_alexa_off(p_house text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.sbirulapp_is_member(p_house) then raise exception 'non sei in questa casa'; end if;
+  delete from public.alexa_snapshots where household::text = p_house;
+  delete from public.alexa_tokens where household::text = p_house;
+  delete from public.alexa_codes where household::text = p_house;
+end;
+$$;
+
+-- Primo passo del collegamento dall'app Alexa: il telefono manda l'impronta di un codice usa e getta.
+create or replace function public.sbirulapp_alexa_code(p_house text, p_code_hash text, p_redirect text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.sbirulapp_is_member(p_house) then raise exception 'non sei in questa casa'; end if;
+  if length(p_code_hash) <> 64 then raise exception 'codice non valido'; end if;
+  if p_redirect !~ '^https://(layla\.amazon\.com|pitangui\.amazon\.com|alexa\.amazon\.co\.jp)/' then raise exception 'indirizzo di Alexa non valido'; end if;
+  delete from public.alexa_codes where expires_at < now();
+  insert into public.alexa_codes (code_hash, household, user_id, redirect_uri, expires_at)
+  values (p_code_hash, p_house::uuid, auth.uid(), p_redirect, now() + interval '10 minutes');
+end;
+$$;
+
+create or replace function public.sbirulapp_alexa_status(p_house text)
+returns table (updated_at timestamptz, devices integer)
+language sql stable security definer set search_path = public as $$
+  select (select s.updated_at from public.alexa_snapshots s where s.household::text = p_house),
+         (select count(*)::integer from public.alexa_tokens t where t.household::text = p_house and t.kind = 'refresh')
+  where public.sbirulapp_is_member(p_house);
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'sbirulapp_alexa_put(text, jsonb)', 'sbirulapp_alexa_off(text)',
+    'sbirulapp_alexa_code(text, text, text)', 'sbirulapp_alexa_status(text)'] loop
+    execute format('revoke all on function public.%s from public, anon, authenticated', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;

@@ -1,6 +1,8 @@
 // SBIRULAPP: riepilogo della home, profilo di chi usa il telefono, notifiche.
 'use strict';
 
+ICONS.bell = '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>';
+
 // ---------- Chi usa questo telefono ----------
 function meId() {
   let id = null;
@@ -217,11 +219,12 @@ function openProfileMenu() {
       ${SECTIONS.map(([k, t, d]) => `<label class="toggle"><span><b>${t}</b><span class="vmeta">${d}</span></span><input type="checkbox" data-sec="${k}" ${sectionOn(k) ? 'checked' : ''}><i></i></label>`).join('')}
     </div>
     <p class="vmeta" style="margin:-4px 6px 12px">Spegnere una sezione la nasconde soltanto: i dati restano e tornano visibili quando la riaccendi.</p>
-    <div class="sub">Notifiche</div>
+    ${foldHTML('notifiche', 'bell', 'Notifiche', `${NOTIFY.filter(([k]) => prefs[k]).length} di ${NOTIFY.length} attive`, `
     <div class="card" style="padding:6px 16px">
       ${NOTIFY.map(([k, t, d]) => `<label class="toggle"><span><b>${t}</b><span class="vmeta">${d}</span></span><input type="checkbox" data-n="${k}" ${prefs[k] ? 'checked' : ''}><i></i></label>`).join('')}
     </div>
-    <p class="vmeta" style="margin:-4px 6px 12px">${perm === 'granted' ? 'Notifiche del telefono attive.' : perm === 'denied' ? 'Le notifiche sono bloccate nelle impostazioni dell’iPhone: le vedrai dentro l’app.' : 'Arrivano quando apri l’app. Sull’iPhone servono l’app installata nella schermata Home e il tuo permesso.'} Ad app chiusa non arrivano ancora.</p>
+    <p class="vmeta" style="margin:-4px 6px 12px">${perm === 'granted' ? 'Notifiche del telefono attive.' : perm === 'denied' ? 'Le notifiche sono bloccate nelle impostazioni dell’iPhone: le vedrai dentro l’app.' : 'Arrivano quando apri l’app. Sull’iPhone servono l’app installata nella schermata Home e il tuo permesso.'} Ad app chiusa non arrivano ancora.</p>`)}
+    ${typeof Alexa !== 'undefined' ? foldHTML('alexa', 'alexa', 'Alexa', S.settings && S.settings.alexa && S.settings.alexa.on ? 'Attiva per la casa' : 'Spenta', Alexa.menuHTML()) : ''}
     ${typeof Auth !== 'undefined' && Auth.user() ? `<div class="sub">Account</div>
     <div class="card" style="padding:12px 16px"><div class="vname">@${esc(Auth.username())}</div><div class="vmeta">${esc(Auth.email())}</div>
       <button class="btn line block" id="pm-logout" style="margin-top:10px">Esci dall’account</button></div>` : ''}
@@ -246,7 +249,27 @@ function openProfileMenu() {
       if (!box.checked && S.tab === box.dataset.sec) setTab('pantry'); else render();
       toast(box.checked ? 'Sezione di nuovo visibile' : 'Sezione nascosta', 'wink');
     });
+    bindFolds(sh);
+    if (typeof Alexa !== 'undefined') Alexa.bindMenu(sh, openProfileMenu);
     sh.querySelector('#pm-close').onclick = closeSheet;
+  });
+}
+
+// Sottomenu a tendina: si aprono toccando la freccia, e restano aperti finché il menu è aperto
+const FOLDS_OPEN = new Set();
+function foldHTML(id, ic, title, meta, body) {
+  const open = FOLDS_OPEN.has(id);
+  return `<div class="fold ${open ? 'open' : ''}" data-fold="${id}">
+    <button type="button" class="fold-head" aria-expanded="${open}"><span class="fold-ic">${icon(ic)}</span><span><b>${title}</b><span class="vmeta">${esc(meta)}</span></span><span class="fold-arrow">${icon('chev')}</span></button>
+    <div class="fold-body">${body}</div></div>`;
+}
+function bindFolds(root) {
+  root.querySelectorAll('[data-fold]').forEach(f => {
+    f.querySelector('.fold-head').onclick = () => {
+      const open = f.classList.toggle('open');
+      f.querySelector('.fold-head').setAttribute('aria-expanded', open);
+      if (open) FOLDS_OPEN.add(f.dataset.fold); else FOLDS_OPEN.delete(f.dataset.fold);
+    };
   });
 }
 
